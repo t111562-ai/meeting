@@ -1,0 +1,51 @@
+"use client";
+
+import { useRef, useState, type PointerEvent } from "react";
+import { useLang } from "@/lib/i18n";
+import { Button } from "../ui/Button";
+import { Dialog } from "../ui/Dialog";
+
+const W = 400;
+const H = 160;
+
+export function SignatureMark({ value, name, className = "h-12 w-28" }: { value: string | null; name: string; className?: string }) {
+  const { t } = useLang();
+  if (!value) return null;
+  if (value === "paper") return <span className="text-sm font-semibold text-indigo">{t("موقّع ورقياً", "Signed on paper")}</span>;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t(`توقيع ${name}`, `Signature of ${name}`)} className={className}>
+      <path d={value} fill="none" stroke="var(--color-indigo)" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function SignatureDialog({ name, onSave, onClose }: { name: string; onSave: (value: string) => void; onClose: () => void }) {
+  const { t } = useLang();
+  const [path, setPath] = useState("");
+  const drawing = useRef(false);
+  const point = (e: PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return `${Math.round(((e.clientX - r.left) / r.width) * W)} ${Math.round(((e.clientY - r.top) / r.height) * H)}`;
+  };
+  return (
+    <Dialog title={t(`توقيع ${name}`, `Signature: ${name}`)} onClose={onClose}>
+      <p className="mb-3 text-muted">{t("وقّع داخل الإطار بالإصبع أو القلم أو الفأرة.", "Sign inside the frame with a finger, pen or mouse.")}</p>
+      <svg
+        viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("مساحة التوقيع", "Signature area")} data-testid="pad"
+        className="w-full touch-none cursor-crosshair rounded-lg border-2 border-indigo bg-ground"
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drawing.current = true; const p = point(e); setPath((d) => `${d}M${p}L${p}`); }}
+        onPointerMove={(e) => { if (drawing.current) { const p = point(e); setPath((d) => `${d} ${p}`); } }}
+        onPointerUp={() => { drawing.current = false; }}
+        onPointerCancel={() => { drawing.current = false; }}
+      >
+        <line x1={30} x2={W - 30} y1={H - 30} y2={H - 30} stroke="var(--color-field)" strokeDasharray="4 6" />
+        <path d={path} fill="none" stroke="var(--color-indigo)" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button disabled={path.length < 40} onClick={() => onSave(path)}>{t("حفظ التوقيع", "Save signature")}</Button>
+        <Button variant="outline" disabled={!path} onClick={() => setPath("")}>{t("مسح", "Clear")}</Button>
+        <Button variant="quiet" onClick={() => onSave("paper")}>{t("وقّع على الكشف الورقي", "Signed on the paper sheet")}</Button>
+      </div>
+    </Dialog>
+  );
+}

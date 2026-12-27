@@ -1,0 +1,102 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type ReactNode } from "react";
+import { fmtDate } from "@/lib/format";
+import { useLang } from "@/lib/i18n";
+import { dateLabels, priorityLabels, recStatusLabels, type Label } from "@/lib/labels";
+import { isOverdue, openTopics, person } from "@/lib/meeting";
+import { updateMeeting } from "@/lib/store";
+import type { Data, KeyDate, Meeting } from "@/lib/types";
+import { WithData } from "../layout/WithData";
+import { Badge } from "../ui/Badge";
+import { Button, LinkButton } from "../ui/Button";
+import { Choice, Field, Input } from "../ui/Fields";
+import { Empty, PageTitle } from "../ui/Panel";
+
+type View = "recs" | "topics" | "dates";
+const views: Record<View, Label> = {
+  recs: { ar: "التوصيات", en: "Recommendations", tone: "madder" },
+  topics: { ar: "موضوعات للاستكمال", en: "Topics to continue", tone: "saffron" },
+  dates: { ar: "التواريخ", en: "Dates", tone: "palm" },
+};
+
+function Row({ tone, meeting, title, children }: { tone: string; meeting: Meeting; title: string; children: ReactNode }) {
+  const { tv } = useLang();
+  return (
+    <li className="flex overflow-hidden rounded-xl border border-line bg-surface">
+      <span aria-hidden className={`w-2 shrink-0 ${tone}`} />
+      <div className="grid min-w-0 flex-1 gap-2 p-4">
+        <h2 className="text-lg font-semibold leading-snug">{title}</h2>
+        {children}
+        <Link href={`/meetings/${meeting.id}`} className="justify-self-start text-sm font-semibold text-indigo underline">{tv(meeting.title)} <bdi>({meeting.ref})</bdi></Link>
+      </div>
+    </li>
+  );
+}
+
+function PendingDate({ meeting, item }: { meeting: Meeting; item: KeyDate }) {
+  const { t } = useLang();
+  const [date, setDate] = useState("");
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <Field label={t("التاريخ بعد الاتفاق", "Agreed date")}><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      <Button variant="outline" disabled={!date} onClick={() => updateMeeting(meeting.id, (m) => ({ dates: m.dates.map((d) => (d.id === item.id ? { ...d, state: "decided", date } : d)) }))}>{t("تثبيت التاريخ", "Set date")}</Button>
+    </div>
+  );
+}
+
+function FollowUp({ data, start }: { data: Data; start: View }) {
+  const { t, tv, lang } = useLang();
+  const [view, setView] = useState<View>(start);
+  const archived = data.meetings.filter((m) => m.archivedAt);
+  const recs = archived.flatMap((m) => m.recs.map((r) => ({ m, r }))).sort((a, b) => Number(a.r.status === "done") - Number(b.r.status === "done") || a.r.due.localeCompare(b.r.due));
+  const dates = archived.flatMap((m) => m.dates.map((d) => ({ m, d }))).sort((a, b) => (a.d.date || "9999").localeCompare(b.d.date || "9999"));
+  const topics = openTopics(data);
+  return (
+    <>
+      <PageTitle title={t("المتابعة", "Follow-up")} note={t("ما تقرر في كل الاجتماعات المؤرشفة، في مكان واحد.", "What every archived meeting decided, in one place.")} />
+      <div className="mb-5"><Choice name={t("عرض", "View")} value={view} onChange={setView} labels={views} /></div>
+      {view === "recs" && (recs.length ? (
+        <ul className="grid gap-3">
+          {recs.map(({ m, r }) => {
+            const owner = person(m, r.ownerId);
+            return (
+              <Row key={r.id} meeting={m} title={tv(r.text)} tone={isOverdue(r) ? "bg-madder" : r.status === "done" ? "bg-palm" : "bg-indigo"}>
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+                  {owner && tv(owner.name)}<span>{t("حتى", "Due")} {fmtDate(r.due, lang, "short")}</span>
+                  {isOverdue(r) && <Badge label={{ ar: "متأخرة", en: "Overdue", tone: "madder" }} />}{r.priority === "high" && <Badge label={priorityLabels.high} />}
+                </p>
+                <Choice name={t("حالة التنفيذ", "Progress")} value={r.status} labels={recStatusLabels} onChange={(status) => updateMeeting(m.id, (x) => ({ recs: x.recs.map((y) => (y.id === r.id ? { ...y, status } : y)) }))} />
+              </Row>
+            );
+          })}
+        </ul>
+      ) : <Empty>{t("لا توجد توصيات. تظهر هنا بعد أرشفة الاجتماع.", "No recommendations. They appear here once a meeting is archived.")}</Empty>)}
+      {view === "topics" && (topics.length ? (
+        <ul className="grid gap-3">
+          {topics.map(({ meeting, item }) => (
+            <Row key={item.id} meeting={meeting} title={tv(item.title)} tone="bg-saffron">
+              <p className="max-w-[70ch]">{tv(item.discussion)}</p>
+              <LinkButton variant="outline" className="justify-self-start" href={`/meetings/new?from=${meeting.id}`}>{t("تجهيز اجتماع لاستكماله", "Prepare a meeting for it")}</LinkButton>
+            </Row>
+          ))}
+        </ul>
+      ) : <Empty>{t("كل الموضوعات اكتملت أو أُدرجت في اجتماع قادم.", "Every topic is finished or already on a coming agenda.")}</Empty>)}
+      {view === "dates" && (dates.length ? (
+        <ul className="grid gap-3">
+          {dates.map(({ m, d }) => (
+            <Row key={d.id} meeting={m} title={tv(d.title)} tone={d.state === "decided" ? "bg-palm" : "bg-saffron"}>
+              <p className="flex flex-wrap items-center gap-2"><Badge label={dateLabels[d.state]} />{d.date && <span>{d.state === "pending" && t("يُحسم قبل ", "Decide by ")}{fmtDate(d.date, lang)}</span>}</p>
+              {d.state === "pending" && <PendingDate meeting={m} item={d} />}
+            </Row>
+          ))}
+        </ul>
+      ) : <Empty>{t("لا توجد تواريخ مسجلة.", "No dates recorded.")}</Empty>)}
+    </>
+  );
+}
+
+export const FollowUpScreen = ({ view }: { view?: string }) => (
+  <WithData>{(data) => <FollowUp key={view} data={data} start={view === "topics" || view === "dates" ? view : "recs"} />}</WithData>
+);

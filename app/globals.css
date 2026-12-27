@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ground: #f1f2f5;
+  --color-surface: #ffffff;
+  --color-ink: #211a1d;
+  --color-muted: #665c61;
+  --color-line: #dad8dd;
+  --color-field: #8f868b;
+
+  --color-madder: #8c1c35;
+  --color-madder-deep: #5a1023;
+  --color-madder-soft: #f8e7ea;
+  --color-indigo: #28477a;
+  --color-indigo-soft: #e6ecf6;
+  --color-saffron: #d98e16;
+  --color-saffron-ink: #7d4e00;
+  --color-saffron-soft: #fcf0d8;
+  --color-palm: #2a6b4c;
+  --color-palm-soft: #e1f0e8;
+  --color-clay: #bd4a28;
+  --color-stone: #5b5560;
+  --color-stone-soft: #eae9ed;
+}
+
+@theme inline {
+  --font-sans: var(--font-plex), system-ui, sans-serif;
+  --font-display: var(--font-kufi), var(--font-plex), sans-serif;
+  --font-logo: var(--font-reem), var(--font-kufi), sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.6;
+  }
+  h1, h2, h3 { text-wrap: balance; }
+  button, a, select, summary, label { touch-action: manipulation; }
+  button:not(:disabled), select, summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-indigo); outline-offset: 2px; }
+  ::selection { background: var(--color-saffron); color: var(--color-ink); }
+}
+
+/* Woven motifs. White shapes laid over a coloured thread. */
+.motif { background-repeat: repeat; background-position: center; background-size: auto 100%; }
+.motif-0 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M12 2 22 12 12 22 2 12Zm0 5.500L7.500 12l4.500 4.500L16.500 12Z'/%3E%3C/svg%3E"); }
+.motif-1 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M0 22 12 4l12 18h-6l-6-9-6 9Z'/%3E%3C/svg%3E"); }
+.motif-2 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M3 3h18l-9 9 9 9H3l9-9Z'/%3E%3C/svg%3E"); }
+.motif-3 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M4 4h6v6H4zm10 0h6v6h-6zM9 10h6v4H9zM4 14h6v6H4zm10 0h6v6h-6z'/%3E%3C/svg%3E"); }
+
+dialog::backdrop { background: rgb(33 26 29 / 0.55); }
+
+.print-only { display: none; }
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { background: #fff; font-size: 11pt; }
+  .no-print { display: none !important; }
+  .print-only { display: block; }
+  tr, .keep { break-inside: avoid; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
