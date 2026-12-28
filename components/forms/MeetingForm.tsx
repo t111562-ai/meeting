@@ -8,6 +8,7 @@ import { modeLabels, typeLabels } from "@/lib/labels";
 import { conflicts, isBlank, nextRef, openTopics } from "@/lib/meeting";
 import { saveMeeting } from "@/lib/store";
 import type { Data, Meeting, MeetingType, Mode } from "@/lib/types";
+import { PrayerTimes } from "../meeting/PrayerTimes";
 import { Button, LinkButton } from "../ui/Button";
 import { Choice, Field, Input, Select, TextBox, useOptions } from "../ui/Fields";
 import { Panel } from "../ui/Panel";
@@ -79,6 +80,7 @@ export function MeetingForm({ data, initial }: { data: Data; initial: Meeting })
           {onSite && <Field label={t("القاعة", "Room")} error={show("room")}><TextBox value={m.room} onChange={(room) => set({ room })} /></Field>}
           {m.mode !== "inPerson" && <Field label={t("رابط الحضور عن بُعد", "Online link")} error={show("link")}><Input type="url" dir="ltr" value={m.link} onChange={(e) => set({ link: e.target.value })} /></Field>}
         </div>
+        <PrayerTimes meeting={m} />
         {clashes.map((c) => (
           <p key={c.meeting.id} role="status" className="mt-4 rounded-lg bg-saffron-soft p-3 text-sm text-saffron-ink">
             <b>{t("تعارض مع", "Overlaps with")} {tv(c.meeting.title)}.</b>{" "}

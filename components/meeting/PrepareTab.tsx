@@ -14,6 +14,7 @@ import { Confirm } from "../ui/Dialog";
 import { Empty, Panel } from "../ui/Panel";
 import { cx } from "../ui/cx";
 import { MeetingFacts } from "./MeetingFacts";
+import { PrayerTimes } from "./PrayerTimes";
 
 export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
   const { t, tv, lang } = useLang();
@@ -31,6 +32,7 @@ export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
       <div className="grid gap-5">
         <Panel title={t("تفاصيل الاجتماع", "Meeting details")} action={<LinkButton variant="outline" href={`/meetings/${m.id}/edit`}><Pencil size={16} />{t("تعديل", "Edit")}</LinkButton>}>
           <MeetingFacts meeting={m} />
+          <PrayerTimes meeting={m} />
         </Panel>
         <Panel title={t("محاور الاجتماع", "Agenda")} note={t(`المجموع ${fmtDuration(total, lang)}`, `Total ${fmtDuration(total, lang)}`)}>
           {m.agenda.length === 0 && <Empty action={<LinkButton variant="outline" href={`/meetings/${m.id}/edit`}>{t("إضافة محاور", "Add topics")}</LinkButton>}>{t("لم تُضف محاور بعد.", "No topics yet.")}</Empty>}

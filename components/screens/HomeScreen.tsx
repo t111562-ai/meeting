@@ -9,6 +9,7 @@ import type { Data } from "@/lib/types";
 import { WithData } from "../layout/WithData";
 import { MeetingCard } from "../meeting/MeetingCard";
 import { MeetingFacts } from "../meeting/MeetingFacts";
+import { PrayerTimes } from "../meeting/PrayerTimes";
 import { LinkButton } from "../ui/Button";
 import { Empty, PageTitle, Panel } from "../ui/Panel";
 import { Weave } from "../ui/Weave";
@@ -54,6 +55,7 @@ function Home({ data }: { data: Data }) {
             <p className="font-semibold text-madder">{t("الاجتماع التالي", "Next meeting")} · {fmtRelative(next.date, lang)}</p>
             <h2 className="mb-5 font-display text-3xl font-bold sm:text-4xl">{tv(next.title)}</h2>
             <MeetingFacts meeting={next} />
+            <PrayerTimes meeting={next} />
             <ol className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm">
               {next.agenda.map((a, i) => <li key={a.id} className="flex items-center gap-2"><span aria-hidden className={`size-3 ${thread(i)}`} />{tv(a.title)}</li>)}
             </ol>
