@@ -47,7 +47,7 @@ export function MeetingScreen({ id, tab }: { id: string; tab: string }) {
     <WithData>
       {(data) => {
         const m = data.meetings.find((x) => x.id === id);
-        if (!m) return <Empty action={<LinkButton href="/meetings">{t("كل الاجتماعات", "All meetings")}</LinkButton>}>{t("هذا الاجتماع غير موجود على هذا الجهاز.", "This meeting is not on this device.")}</Empty>;
+        if (!m) return <Empty action={<LinkButton href="/meetings">{t("كل الاجتماعات", "All meetings")}</LinkButton>}>{t("هذا الاجتماع غير موجود.", "This meeting does not exist.")}</Empty>;
         if (m.archivedAt) return <RecordView meeting={m} />;
         const active = ["prepare", "invite", "attendance", "minutes"].includes(tab) ? tab : "prepare";
         return (

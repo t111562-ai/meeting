@@ -7,6 +7,7 @@ import { useLang } from "@/lib/i18n";
 import { byDate, isOverdue, noticeState, openTopics, phase, thread } from "@/lib/meeting";
 import type { Data } from "@/lib/types";
 import { WithData } from "../layout/WithData";
+import { StartPanel } from "./StartPanel";
 import { MeetingCard } from "../meeting/MeetingCard";
 import { MeetingFacts } from "../meeting/MeetingFacts";
 import { PrayerTimes } from "../meeting/PrayerTimes";
@@ -48,6 +49,7 @@ function Home({ data }: { data: Data }) {
   return (
     <>
       <PageTitle title={t("اجتماعاتك", "Your meetings")} action={<LinkButton href="/meetings/new"><Plus size={18} />{t("اجتماع جديد", "New meeting")}</LinkButton>} />
+      {!data.meetings.length && <StartPanel data={data} />}
       {next ? (
         <section className="mb-6 overflow-hidden rounded-xl border border-line bg-surface">
           <Weave agenda={next.agenda} className="h-14 sm:h-20" />

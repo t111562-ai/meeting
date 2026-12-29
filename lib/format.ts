@@ -2,7 +2,7 @@ import type { Lang } from "./types";
 
 const locale = (lang: Lang) => (lang === "ar" ? "ar-KW-u-ca-gregory-nu-latn" : "en-GB");
 
-export const uid = () => crypto.randomUUID().slice(0, 8);
+export const uid = () => crypto.randomUUID();
 
 export function toISO(d: Date) {
   const p = (n: number) => String(n).padStart(2, "0");

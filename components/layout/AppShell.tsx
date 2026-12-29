@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useLang } from "@/lib/i18n";
-import { useSaveFailed } from "@/lib/store";
+import { saveNow, useStatus } from "@/lib/store";
+import { Button } from "../ui/Button";
 import { WeaveTrim } from "../ui/Weave";
 import { cx } from "../ui/cx";
 import { LangToggle } from "./LangToggle";
@@ -20,7 +21,7 @@ const links = [
 export function AppShell({ children }: { children: ReactNode }) {
   const { t } = useLang();
   const path = usePathname();
-  const failed = useSaveFailed();
+  const { saveFailed } = useStatus();
   const isActive = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
   return (
@@ -48,10 +49,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mt-auto hidden p-4 lg:block"><LangToggle /></div>
       </aside>
       <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-16 lg:pt-10 print:max-w-none print:p-0">
-        {failed && (
-          <p role="alert" className="no-print mb-4 rounded-lg bg-madder-soft p-3 text-madder">
-            {t("تعذّر الحفظ لأن مساحة المتصفح ممتلئة. نزّل نسخة احتياطية من صفحة الأرشيف.", "Saving failed because browser storage is full. Download a backup from the Archive page.")}
-          </p>
+        {saveFailed && (
+          <div role="alert" className="no-print mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-madder-soft p-3 text-madder">
+            <p>{t("آخر تعديلاتك لم تُحفظ في قاعدة البيانات. لا تغلق الصفحة.", "Your latest changes are not saved to the database. Keep this page open.")}</p>
+            <Button variant="outline" onClick={() => void saveNow()}>{t("حفظ مرة أخرى", "Save again")}</Button>
+          </div>
         )}
         {children}
       </main>

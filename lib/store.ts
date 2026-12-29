@@ -1,80 +1,130 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { seed } from "./seed";
+import { deleteMeeting, loadData, storeMeeting, storePerson, type Problem } from "@/app/actions";
 import type { Data, Meeting, Person } from "./types";
 
-const KEY = "mahdar.v1";
+/* The screen changes at once; each change is then saved to the database in order. */
+
+export interface Status {
+  loadProblem: Problem | null;
+  saveFailed: boolean;
+}
+
 let state: Data | null = null;
-let saveFailed = false;
+let status: Status = { loadProblem: null, saveFailed: false };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((fn) => fn());
+const setStatus = (patch: Partial<Status>) => {
+  status = { ...status, ...patch };
+  emit();
+};
 
-export function isData(value: unknown): value is Data {
-  const d = value as Data;
-  const lists = ["participants", "agenda", "docs", "recs", "proposals", "dates"] as const;
-  return (
-    !!d && Array.isArray(d.meetings) && Array.isArray(d.people) &&
-    d.meetings.every((m) => m && typeof m.id === "string" && typeof m.ref === "string" && typeof m.date === "string" && lists.every((k) => Array.isArray(m[k])))
-  );
+const waiting = { people: new Map<string, Person>(), meetings: new Set<string>(), removed: new Set<string>() };
+let saving = false;
+let loading = false;
+let edits = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+const unsaved = () => saving || waiting.people.size + waiting.meetings.size + waiting.removed.size > 0;
+
+export async function reload() {
+  if (loading || unsaved()) return;
+  loading = true;
+  const before = edits;
+  const result = await loadData().catch(() => ({ ok: false as const, problem: "failed" as const }));
+  loading = false;
+  // Anything typed while loading is newer than what arrived.
+  if (edits !== before) return;
+  if (result.ok) {
+    state = result.value;
+    setStatus({ loadProblem: null });
+  } else if (!state) setStatus({ loadProblem: result.problem });
 }
 
-function read(): Data {
-  if (state) return state;
-  try {
-    const raw = localStorage.getItem(KEY);
-    const parsed: unknown = raw && JSON.parse(raw);
-    if (isData(parsed)) return (state = parsed);
-  } catch {
-    // Unreadable storage falls back to the sample data.
+async function saveNext(): Promise<boolean> {
+  const attempt = async (work: Promise<{ ok: boolean }>) => (await work.catch(() => ({ ok: false }))).ok;
+  for (const [id, person] of waiting.people) {
+    if (!(await attempt(storePerson(person)))) return false;
+    waiting.people.delete(id);
   }
-  return (state = seed());
+  for (const id of waiting.removed) {
+    if (!(await attempt(deleteMeeting(id)))) return false;
+    waiting.removed.delete(id);
+  }
+  for (const id of waiting.meetings) {
+    waiting.meetings.delete(id);
+    const meeting = state?.meetings.find((m) => m.id === id);
+    if (meeting && !(await attempt(storeMeeting(meeting)))) {
+      if (!waiting.removed.has(id)) waiting.meetings.add(id);
+      return false;
+    }
+  }
+  return true;
 }
 
-function write(next: Data) {
+export async function saveNow() {
+  clearTimeout(timer);
+  if (saving) return;
+  saving = true;
+  let ok = true;
+  while (ok && waiting.people.size + waiting.meetings.size + waiting.removed.size > 0) ok = await saveNext();
+  saving = false;
+  if (status.saveFailed === ok) setStatus({ saveFailed: !ok });
+}
+
+function change(next: Data) {
   state = next;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(next));
-    saveFailed = false;
-  } catch {
-    saveFailed = true;
-  }
+  edits++;
+  clearTimeout(timer);
+  timer = setTimeout(saveNow, 500);
   emit();
 }
 
-function onStorage(e: StorageEvent) {
-  if (e.key !== KEY) return;
-  state = null;
-  emit();
-}
+const onFocus = () => void reload();
+const onLeave = (e: BeforeUnloadEvent) => {
+  if (unsaved()) e.preventDefault();
+};
 function subscribe(fn: () => void) {
-  if (!listeners.size) window.addEventListener("storage", onStorage);
+  if (!listeners.size) {
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("beforeunload", onLeave);
+    if (!state) void reload();
+  }
   listeners.add(fn);
   return () => {
     listeners.delete(fn);
-    if (!listeners.size) window.removeEventListener("storage", onStorage);
+    if (!listeners.size) {
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("beforeunload", onLeave);
+    }
   };
 }
 
-/** Null during server rendering and the first paint, then the saved data. */
-export const useData = () => useSyncExternalStore<Data | null>(subscribe, read, () => null);
-export const useSaveFailed = () => useSyncExternalStore(subscribe, () => saveFailed, () => false);
+const idle: Status = { loadProblem: null, saveFailed: false };
+/** Null until the database answers. */
+export const useData = () => useSyncExternalStore<Data | null>(subscribe, () => state, () => null);
+export const useStatus = () => useSyncExternalStore(subscribe, () => status, () => idle);
+
+const current = (): Data => state ?? { meetings: [], people: [] };
 
 export const saveMeeting = (m: Meeting) => {
-  const d = read();
+  const d = current();
   const exists = d.meetings.some((x) => x.id === m.id);
-  write({ ...d, meetings: exists ? d.meetings.map((x) => (x.id === m.id ? m : x)) : [...d.meetings, m] });
+  waiting.meetings.add(m.id);
+  change({ ...d, meetings: exists ? d.meetings.map((x) => (x.id === m.id ? m : x)) : [...d.meetings, m] });
 };
-export const updateMeeting = (id: string, change: (m: Meeting) => Partial<Meeting>) => {
-  const d = read();
-  write({ ...d, meetings: d.meetings.map((m) => (m.id === id ? { ...m, ...change(m) } : m)) });
+export const updateMeeting = (id: string, patch: (m: Meeting) => Partial<Meeting>) => {
+  const m = current().meetings.find((x) => x.id === id);
+  if (m) saveMeeting({ ...m, ...patch(m) });
 };
 export const removeMeeting = (id: string) => {
-  const d = read();
-  write({ ...d, meetings: d.meetings.filter((m) => m.id !== id) });
+  const d = current();
+  waiting.meetings.delete(id);
+  waiting.removed.add(id);
+  change({ ...d, meetings: d.meetings.filter((m) => m.id !== id) });
 };
 export const addPerson = (p: Person) => {
-  const d = read();
-  write({ ...d, people: [...d.people, p] });
+  const d = current();
+  waiting.people.set(p.id, p);
+  change({ ...d, people: d.people.some((x) => x.id === p.id) ? d.people.map((x) => (x.id === p.id ? p : x)) : [...d.people, p] });
 };
-export const replaceData = (d: Data) => write(d);

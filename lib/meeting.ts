@@ -80,7 +80,7 @@ export function followUpMeeting(prev: Meeting, data: Data): Meeting {
 }
 export function carry({ meeting, item }: CarryItem): AgendaItem {
   return {
-    ...item, id: crypto.randomUUID().slice(0, 8), carriedFrom: { meetingId: meeting.id, itemId: item.id }, discussion: "", outcome: null,
+    ...item, id: crypto.randomUUID(), carriedFrom: { meetingId: meeting.id, itemId: item.id }, discussion: "", outcome: null,
   };
 }
 
