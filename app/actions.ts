@@ -1,20 +1,20 @@
 "use server";
 
+import { codeMissing, hasAccess, openWith } from "@/lib/access";
 import { fromMeeting, fromPerson, toData } from "@/lib/db-map";
 import { database } from "@/lib/supabase";
 import type { Data, Meeting, Person } from "@/lib/types";
 
-export type Problem = "setup" | "locked" | "failed";
+export type Problem = "setup" | "host" | "code" | "failed";
 type Result<T = null> = { ok: true; value: T } | { ok: false; problem: Problem };
 
 type Database = NonNullable<ReturnType<typeof database>>;
 type Reply = PromiseLike<{ data: unknown; error: { message: string } | null }>;
 
 async function run(work: (db: Database) => Reply): Promise<Result<unknown>> {
-  // There is no sign-in yet, so a published copy must not open the database to every visitor.
-  if (process.env.NODE_ENV === "production") return { ok: false, problem: "locked" };
   const db = database();
-  if (!db) return { ok: false, problem: "setup" };
+  if (!db || codeMissing()) return { ok: false, problem: process.env.NODE_ENV === "production" ? "host" : "setup" };
+  if (!(await hasAccess())) return { ok: false, problem: "code" };
   try {
     const { data, error } = await work(db);
     if (!error) return { ok: true, value: data };
@@ -26,6 +26,9 @@ async function run(work: (db: Database) => Reply): Promise<Result<unknown>> {
 }
 const done = (r: Result<unknown>): Result => (r.ok ? { ok: true, value: null } : r);
 
+export async function enterCode(code: string): Promise<boolean> {
+  return typeof code === "string" && openWith(code);
+}
 export async function loadData(): Promise<Result<Data>> {
   const r = await run((db) => db.rpc("get_data"));
   return r.ok ? { ok: true, value: toData(r.value) } : r;
