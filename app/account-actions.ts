@@ -2,10 +2,10 @@
 
 import { cookies, headers } from "next/headers";
 import { myAccount } from "@/lib/account";
-import { cleanPhone, MIN_PASSWORD, validEmail, validPhone, validText } from "@/lib/account-rules";
+import { cleanPhone, MAX_PHOTO, MIN_PASSWORD, validEmail, validPhone, validText } from "@/lib/account-rules";
 import { cookieOptions, database } from "@/lib/supabase";
 
-export type AccountProblem = "setup" | "invalid" | "wrong" | "taken" | "weak" | "confirm" | "busy" | "lastAdmin" | "noMail" | "expired" | "failed";
+export type AccountProblem = "setup" | "invalid" | "wrong" | "taken" | "weak" | "confirm" | "busy" | "lastAdmin" | "noMail" | "expired" | "photo" | "failed";
 export type Outcome = AccountProblem | "ok";
 
 interface Details { name: string; department: string; phone: string }
@@ -59,6 +59,35 @@ export async function saveProfile(input: Details): Promise<Outcome> {
   return error ? problem(error) : "ok";
 }
 
+/* Photos: the browser shrinks the picture, and the database lets people touch only their own. */
+
+type Database = NonNullable<Awaited<ReturnType<typeof database>>>;
+async function clearPhotos(db: Database, id: string, keep = "") {
+  const box = db.storage.from("avatars");
+  const { data } = await box.list(id);
+  const old = (data ?? []).map((f) => `${id}/${f.name}`).filter((path) => path !== keep);
+  const { error } = old.length ? await box.remove(old) : { error: null };
+  if (error) console.error("Photo:", error.message);
+}
+/** Saves the photo in the form, or removes the current one when there is none. */
+export async function savePhoto(form: FormData | null): Promise<Outcome> {
+  const [db, me] = [await database(), await myAccount()];
+  if (!db || !me) return "failed";
+  let path: string | null = null;
+  if (form) {
+    const file = form.get("photo");
+    if (!(file instanceof Blob) || file.size > MAX_PHOTO) return "photo";
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return "photo";
+    path = `${me.id}/${crypto.randomUUID()}.jpg`;
+    const { error } = await db.storage.from("avatars").upload(path, bytes, { contentType: "image/jpeg" });
+    if (error) return problem(error);
+  }
+  const { error } = await db.from("profiles").update({ photo: path }).eq("id", me.id);
+  await clearPhotos(db, me.id, (error ? me.photo : path) ?? "");
+  return error ? problem(error) : "ok";
+}
+
 export async function changePassword(current: string, next: string): Promise<Outcome> {
   const [db, me] = [await database(), await myAccount()];
   if (!db || !me) return "failed";
@@ -99,10 +128,11 @@ export async function finishReset(code: string, password: string): Promise<Outco
 }
 
 export async function deleteMyAccount(): Promise<Outcome> {
-  const db = await database();
-  if (!db) return "failed";
+  const [db, me] = [await database(), await myAccount()];
+  if (!db || !me) return "failed";
   const { error } = await db.rpc("delete_my_account");
   if (error) return error.message.includes("last_admin") ? "lastAdmin" : problem(error);
+  await clearPhotos(db, me.id);
   await db.auth.signOut({ scope: "local" });
   return "ok";
 }

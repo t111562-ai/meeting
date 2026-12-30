@@ -6,6 +6,7 @@ import { linkAccount, setAccount, type Outcome } from "@/app/account-actions";
 import { useLang } from "@/lib/i18n";
 import { reload } from "@/lib/store";
 import type { Account, LinkChoice } from "@/lib/types";
+import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Confirm } from "../ui/Dialog";
@@ -40,11 +41,11 @@ export function AccountsPanel({ accounts, people, meId }: { accounts: Account[];
       <ul className="divide-y divide-line">
         {accounts.map((a) => (
           <li key={a.id} className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-            <div className="min-w-0">
+            <div className="flex min-w-0 items-start gap-3"><Avatar name={a.name} photo={a.photo} className="size-12" /><div className="min-w-0">
               <p className="flex flex-wrap items-center gap-2"><b className="break-words">{a.name}</b><Badge label={a.isAdmin ? adminLabel : a.isApproved ? approvedLabel : waitingLabel} /></p>
               <p className="break-words text-sm text-muted">{a.department} · <bdi dir="ltr">{a.phone}</bdi></p>
               <p className="break-all text-sm text-muted"><bdi dir="ltr">{a.email}</bdi></p>
-            </div>
+            </div></div>
             {a.isApproved && (
               <Field className="md:col-span-2 md:max-w-md" label={t("اسمه في الاجتماعات", "Their name in meetings")}>
                 <Select

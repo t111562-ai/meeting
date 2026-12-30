@@ -11,5 +11,6 @@ export const accountMessages: Record<AccountProblem, { ar: string; en: string }>
   lastAdmin: { ar: "أنت المسؤول الوحيد. عيّن مسؤولاً آخر قبل حذف حسابك.", en: "You are the only admin. Make someone else an admin before deleting your account." },
   noMail: { ar: "الموقع لا يستطيع إرسال رسائل لهذا البريد بعد. راجع مسؤول الموقع.", en: "The site cannot send email to this address yet. Ask the site admin." },
   expired: { ar: "انتهت صلاحية الرابط، أو فُتح في متصفح آخر. اطلب رابطاً جديداً وافتحه في المتصفح نفسه.", en: "The link has expired or was opened in another browser. Ask for a new link and open it in the same browser." },
+  photo: { ar: "تعذّر فتح هذه الصورة. اختر صورة بصيغة JPG أو PNG.", en: "This picture could not be opened. Choose a JPG or PNG." },
   failed: { ar: "تعذّر إكمال الطلب. تحقق من الإنترنت ثم حاول.", en: "That did not work. Check your connection, then try again." },
 };

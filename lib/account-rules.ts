@@ -11,3 +11,6 @@ export function cleanPhone(v: string) {
 }
 export const validPhone = (v: string) => /^\+?[0-9]{8,15}$/.test(cleanPhone(v));
 export const validText = (v: string) => v.trim().length > 0 && v.trim().length <= 120;
+
+/** The largest photo the site accepts once it is shrunk, in bytes. */
+export const MAX_PHOTO = 512 * 1024;

@@ -8,6 +8,7 @@ import { useLang } from "@/lib/i18n";
 import { Emblem } from "../ui/Logo";
 import { cx } from "../ui/cx";
 import { LangToggle } from "./LangToggle";
+import { MyName, type Me } from "./MyName";
 import { SaveNotices } from "./SaveNotices";
 
 const links = [
@@ -18,7 +19,7 @@ const links = [
   { href: "/profile", icon: CircleUser, ar: "حسابي", en: "Profile" },
 ];
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ me, children }: { me: Me | null; children: ReactNode }) {
   const { t } = useLang();
   const path = usePathname();
   if (path === "/login" || path === "/reset") return <main>{children}</main>;
@@ -47,7 +48,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
         <div className="mt-auto hidden p-5 lg:block"><LangToggle /></div>
       </aside>
-      <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-16 lg:pt-10 print:max-w-none print:p-0">
+      <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-4 sm:px-6 lg:px-10 lg:pb-16 lg:pt-6 print:max-w-none print:p-0">
+        {me && <MyName me={me} />}
         <SaveNotices />
         {children}
       </main>

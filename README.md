@@ -28,6 +28,10 @@ When publishing, add the same two settings on the host, then deploy. No secret k
 
 The link must be opened in the browser that asked for it.
 
+## Profile photos
+
+Each person can add a photo on the profile page. The browser cuts it to a small square JPG before sending it. It is kept in the private `avatars` bucket, and only its owner and the site admins can see it. It is removed with the account.
+
 ## Who may do what
 
 - Every approved account can read all meetings, except private ones.

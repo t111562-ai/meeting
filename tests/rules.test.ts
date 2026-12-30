@@ -202,6 +202,35 @@ describe("the archive", () => {
   });
 });
 
+describe("profile photos", () => {
+  const add = (user: string, path: string) => d.as(user, "insert into storage.objects (bucket_id, name) values ('avatars', $1)", [path]);
+  const seen = async (user: string | null, path: string) => (await d.as(user, "select 1 from storage.objects where name = $1", [path])).length;
+  const set = (user: string, owner: string, path: string | null) => d.as(user, "update public.profiles set photo = $2 where id = $1 returning id", [owner, path]);
+  it("are seen by their owner and the admins only", async () => {
+    const path = `${member}/${id()}.jpg`;
+    await expect(add(other, path)).rejects.toThrow("row-level security");
+    await expect(add(admin, path)).rejects.toThrow("row-level security");
+    await add(member, path);
+    expect([await seen(member, path), await seen(admin, path), await seen(other, path), await seen(chair, path), await seen(waiting, path)]).toEqual([1, 1, 0, 0, 0]);
+    expect(await set(member, member, path)).toHaveLength(1);
+    expect(await set(other, member, null)).toHaveLength(0);
+    await expect(set(other, other, path)).rejects.toThrow("profiles_own_photo");
+    const { accounts } = await d.call(admin, "list_accounts") as { accounts: { id: string; photo: string | null }[] };
+    expect(accounts.find((a) => a.id === member)!.photo).toBe(path);
+    expect(JSON.stringify(await d.call(other, "get_data"))).not.toContain(path);
+    for (const user of [other, admin]) await d.as(user, "delete from storage.objects where name = $1", [path]);
+    expect(await seen(member, path)).toBe(1);
+    await set(member, member, null);
+    await d.as(member, "delete from storage.objects where name = $1", [path]);
+    expect(await seen(admin, path)).toBe(0);
+  });
+  it("cannot pile up or use other names", async () => {
+    await expect(add(waiting, `${waiting}/a.html`)).rejects.toThrow("row-level security");
+    for (let i = 0; i < 5; i++) await add(waiting, `${waiting}/${id()}.jpg`);
+    await expect(add(waiting, `${waiting}/${id()}.jpg`)).rejects.toThrow("row-level security");
+  });
+});
+
 describe("files", () => {
   const upload = (user: string, path: string) => d.as(user, "insert into storage.objects (bucket_id, name) values ('documents', $1)", [path]);
   it("are added by the preparer or an organiser only", async () => {

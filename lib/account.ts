@@ -1,11 +1,12 @@
 import "server-only";
 
+import { cache } from "react";
 import { database } from "./supabase";
 import type { Account, LinkChoice } from "./types";
 
 type Row = Record<string, unknown>;
 export const toAccount = (r: Row, email: string): Account => ({
-  id: String(r.id), name: String(r.full_name), department: String(r.department), phone: String(r.phone), email,
+  id: String(r.id), photo: String(r.photo ?? ""), name: String(r.full_name), department: String(r.department), phone: String(r.phone), email,
   isAdmin: !!r.is_admin, isApproved: !!r.is_approved, personId: String(r.person_id ?? ""),
 });
 
@@ -21,7 +22,7 @@ export async function listAccounts(): Promise<{ accounts: Account[]; people: Lin
 }
 
 /** The signed-in person, or null. */
-export async function myAccount(): Promise<Account | null> {
+export const myAccount = cache(async (): Promise<Account | null> => {
   const db = await database();
   if (!db) return null;
   const claims = (await db.auth.getClaims()).data?.claims;
@@ -29,4 +30,4 @@ export async function myAccount(): Promise<Account | null> {
   const { data, error } = await db.from("profiles").select("*").eq("id", claims.sub).maybeSingle();
   if (error) throw new Error(error.message);
   return data ? toAccount(data, String(claims.email ?? "")) : null;
-}
+});

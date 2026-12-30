@@ -11,6 +11,7 @@ import { AccountsPanel } from "../account/AccountsPanel";
 import { DetailFields, detailsOk } from "../account/DetailFields";
 import { accountMessages } from "../account/messages";
 import { PasswordPanel } from "../account/PasswordPanel";
+import { PhotoPanel } from "../account/PhotoPanel";
 import { SignOutButton } from "../account/SignOutButton";
 import { HistoryPanel } from "../meeting/HistoryPanel";
 import { Button } from "../ui/Button";
@@ -56,13 +57,14 @@ export function ProfileScreen({ me, accounts, people }: { me: Account; accounts:
   return (
     <>
       <header className="lattice on-dark mb-5 flex flex-wrap items-center gap-4 rounded-2xl bg-brand-deep p-5 shadow-card sm:p-8">
-        <Avatar name={me.name} className="size-16 text-2xl" />
+        <Avatar name={me.name} photo={me.photo} className="size-16 text-2xl" />
         <div className="min-w-0 flex-1 basis-48"><h1 className="break-words font-display text-2xl font-bold sm:text-3xl"><bdi>{me.name}</bdi></h1><p className="text-muted">{me.department}{me.isAdmin && ` · ${t("مسؤول الموقع", "Site admin")}`}</p></div>
         <SignOutButton />
       </header>
       <div className="grid gap-5">
         {!me.isApproved && <p role="status" className="rounded-xl bg-saffron-soft p-4 text-saffron-ink">{t("حسابك بانتظار موافقة المسؤول.", "Your account is waiting for an admin to approve it.")}</p>}
         {problem !== "ok" && <p role="alert" className="rounded-xl bg-madder-soft p-4 text-madder">{t(accountMessages[problem].ar, accountMessages[problem].en)}</p>}
+        <PhotoPanel me={me} />
         <Panel
           title={t("بياناتي", "My details")}
           action={!draft && <Button variant="outline" onClick={() => { setTried(false); setDraft({ name: me.name, department: me.department, phone: me.phone }); }}><Pencil size={16} />{t("تعديل", "Edit")}</Button>}
@@ -84,7 +86,7 @@ export function ProfileScreen({ me, accounts, people }: { me: Account; accounts:
         {me.isAdmin && <AccountsPanel accounts={accounts} people={people} meId={me.id} />}
         {me.isAdmin && <HistoryPanel meetingId={null} />}
         <PasswordPanel />
-        <Panel title={t("حذف الحساب", "Delete account")} note={t("تُحذف بياناتك ودخولك. تبقى الاجتماعات في السجل.", "Your details and access are removed. Meetings stay on record.")}>
+        <Panel title={t("حذف الحساب", "Delete account")} note={t("تُحذف بياناتك وصورتك ودخولك. تبقى الاجتماعات في السجل.", "Your details, photo and access are removed. Meetings stay on record.")}>
           <Button variant="danger" disabled={busy} onClick={() => setAsking(true)}><Trash2 size={18} />{t("حذف حسابي", "Delete my account")}</Button>
         </Panel>
       </div>

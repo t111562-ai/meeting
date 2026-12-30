@@ -179,6 +179,8 @@ export interface Data extends Content {
 
 export interface Account {
   id: string;
+  /** Where the photo is kept, or "". */
+  photo: string;
   name: string;
   department: string;
   phone: string;
