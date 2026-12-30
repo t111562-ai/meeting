@@ -18,3 +18,20 @@ Meetings and accounts are kept in Supabase. The tables and access rules are in `
 3. Create the first account. It becomes the admin, and approves every account after it.
 
 When publishing, add the same two settings on the host, then deploy. No secret key is needed.
+
+## Who may do what
+
+- Every approved account can read all meetings.
+- An admin, the person who created a meeting, its chair and its secretary can change it.
+- In "My account", an admin links each account to a participant. That person then replies, signs, uploads their documents and updates their recommendations from their own account.
+- Archived minutes are locked. Reopening them needs a written reason, and the history keeps it.
+
+Files are kept in a private Supabase Storage bucket: PDF, images and Office files, up to 20 MB each.
+
+## Checks
+
+```
+npm run check
+```
+
+This checks types and code style, then runs the tests. The tests build a temporary database from the migrations, so they never touch the real one.

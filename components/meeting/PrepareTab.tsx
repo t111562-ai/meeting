@@ -1,24 +1,28 @@
 "use client";
 
-import { Check, Circle, Pencil, Trash2 } from "lucide-react";
+import { Check, Circle, Copy, Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { fmtDuration } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
 import { agendaMinutes, noticeState, person, thread } from "@/lib/meeting";
-import { removeMeeting, updateMeeting } from "@/lib/store";
+import { removeMeeting, setDocReady, useData } from "@/lib/store";
 import type { Meeting } from "@/lib/types";
 import { Badge } from "../ui/Badge";
 import { Button, LinkButton } from "../ui/Button";
 import { Confirm } from "../ui/Dialog";
 import { Empty, Panel } from "../ui/Panel";
 import { cx } from "../ui/cx";
+import { DocFile } from "./DocFile";
+import { HistoryPanel } from "./HistoryPanel";
 import { MeetingFacts } from "./MeetingFacts";
 import { PrayerTimes } from "./PrayerTimes";
 
 export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
   const { t, tv, lang } = useLang();
   const router = useRouter();
+  const meId = useData()?.me.personId;
+  const canManage = m.canManage;
   const [asking, setAsking] = useState(false);
   const total = agendaMinutes(m);
   const checks = [
@@ -30,12 +34,12 @@ export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:items-start">
       <div className="grid gap-5">
-        <Panel title={t("تفاصيل الاجتماع", "Meeting details")} action={<LinkButton variant="outline" href={`/meetings/${m.id}/edit`}><Pencil size={16} />{t("تعديل", "Edit")}</LinkButton>}>
+        <Panel title={t("تفاصيل الاجتماع", "Meeting details")} action={canManage && <LinkButton variant="outline" href={`/meetings/${m.id}/edit`}><Pencil size={16} />{t("تعديل", "Edit")}</LinkButton>}>
           <MeetingFacts meeting={m} />
           <PrayerTimes meeting={m} />
         </Panel>
         <Panel title={t("محاور الاجتماع", "Agenda")} note={t(`المجموع ${fmtDuration(total, lang)}`, `Total ${fmtDuration(total, lang)}`)}>
-          {m.agenda.length === 0 && <Empty action={<LinkButton variant="outline" href={`/meetings/${m.id}/edit`}>{t("إضافة محاور", "Add topics")}</LinkButton>}>{t("لم تُضف محاور بعد.", "No topics yet.")}</Empty>}
+          {m.agenda.length === 0 && <Empty action={canManage && <LinkButton variant="outline" href={`/meetings/${m.id}/edit`}>{t("إضافة محاور", "Add topics")}</LinkButton>}>{t("لم تُضف محاور بعد.", "No topics yet.")}</Empty>}
           <ol className="grid gap-2">
             {m.agenda.map((a, i) => {
               const who = person(m, a.presenterId);
@@ -71,12 +75,13 @@ export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
           <ul className="grid gap-3">
             {m.docs.map((d) => {
               const who = person(m, d.ownerId);
+              const mine = canManage || (!!meId && d.ownerId === meId);
               return (
                 <li key={d.id}>
                   <label className="flex min-h-11 gap-3">
                     <input
-                      type="checkbox" checked={d.ready} className="mt-1 size-5 shrink-0 accent-palm" aria-label={t(`${tv(d.title)} جاهز`, `${tv(d.title)} is ready`)}
-                      onChange={(e) => { const ready = e.target.checked; updateMeeting(m.id, (x) => ({ docs: x.docs.map((y) => (y.id === d.id ? { ...y, ready } : y)) })); }}
+                      type="checkbox" checked={d.ready} disabled={!mine} className="mt-1 size-5 shrink-0 accent-palm" aria-label={t(`${tv(d.title)} جاهز`, `${tv(d.title)} is ready`)}
+                      onChange={(e) => setDocReady(m.id, d.id, e.target.checked)}
                     />
                     <span className="min-w-0">
                       <b>{tv(d.title)}</b>
@@ -85,13 +90,18 @@ export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
                       </span>
                     </span>
                   </label>
-                  {d.link && <a href={d.link} target="_blank" rel="noreferrer" className="ms-8 text-sm font-semibold text-indigo underline">{t("فتح المستند", "Open document")}</a>}
+                  {d.link && <a href={d.link} target="_blank" rel="noreferrer" className="ms-8 text-sm font-semibold text-indigo underline">{t("فتح الرابط", "Open link")}</a>}
+                  <DocFile meetingId={m.id} doc={d} canEdit={mine} />
                 </li>
               );
             })}
           </ul>
         </Panel>
-        <Button variant="danger" className="justify-self-start" onClick={() => setAsking(true)}><Trash2 size={16} />{t("حذف الاجتماع", "Delete meeting")}</Button>
+        {canManage && <HistoryPanel meetingId={m.id} />}
+        <div className="flex flex-wrap gap-2">
+          <LinkButton variant="outline" href={`/meetings/new?copy=${m.id}`}><Copy size={16} />{t("نسخ لاجتماع جديد", "Copy to a new meeting")}</LinkButton>
+          {canManage && <Button variant="danger" onClick={() => setAsking(true)}><Trash2 size={16} />{t("حذف الاجتماع", "Delete meeting")}</Button>}
+        </div>
       </div>
       {asking && (
         <Confirm

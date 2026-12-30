@@ -1,13 +1,13 @@
 import type {
-  Channel, DateState, MeetingType, Mode, NoticeKind, Outcome, Presence, Priority, ProposalState, RecStatus, Role, Rsvp,
+  Channel, DateState, HistoryEntry, MeetingType, Mode, NoticeKind, Outcome, Presence, Priority, ProposalState, RecStatus, Role, Rsvp, Via,
 } from "./types";
 
-export type Tone = "madder" | "indigo" | "saffron" | "palm" | "stone";
+export type Tone = "brand" | "madder" | "indigo" | "saffron" | "palm" | "stone";
 export interface Label { ar: string; en: string; tone: Tone }
 const l = (ar: string, en: string, tone: Tone = "stone"): Label => ({ ar, en, tone });
 
 export const roleLabels: Record<Role, Label> = {
-  chair: l("رئيس الاجتماع", "Chair", "madder"),
+  chair: l("رئيس الاجتماع", "Chair", "brand"),
   secretary: l("مقرر الاجتماع", "Secretary", "indigo"),
   member: l("عضو", "Member"),
   guest: l("ضيف", "Guest", "saffron"),
@@ -24,7 +24,7 @@ export const presenceLabels: Record<Presence, Label> = {
   absent: l("غائب", "Absent", "madder"),
 };
 export const typeLabels: Record<MeetingType, Label> = {
-  board: l("مجلس إدارة", "Board", "madder"),
+  board: l("مجلس إدارة", "Board", "brand"),
   committee: l("لجنة", "Committee", "indigo"),
   department: l("إدارة", "Department", "palm"),
   project: l("مشروع", "Project", "saffron"),
@@ -67,4 +67,31 @@ export const channelLabels: Record<Channel, Label> = {
   whatsapp: l("واتساب", "WhatsApp"),
   copy: l("نسخ النص", "Copied text"),
   calendar: l("ملف التقويم", "Calendar file"),
+};
+export const viaLabels: Record<Via, Label> = {
+  account: l("وقّع من حسابه", "Signed from their account", "palm"),
+  device: l("وقّع على جهاز المنظم", "Signed on the organiser's device"),
+  paper: l("موقّع ورقياً", "Signed on paper", "indigo"),
+};
+export const actionLabels: Record<HistoryEntry["action"], Label> = {
+  created: l("أنشأ الاجتماع", "Created the meeting", "indigo"),
+  edited: l("عدّل", "Edited"),
+  notified: l("سجّل إشعاراً لعدد من المدعوين", "Logged a notice to invitees", "saffron"),
+  replied: l("سجّل رداً", "Recorded a reply"),
+  attendance: l("عدّل الحضور", "Changed attendance"),
+  signed: l("توقيع حضور", "Attendance signature", "palm"),
+  approved: l("توقيع المحضر", "Minutes signature", "palm"),
+  archived: l("اعتمد وأرشف", "Approved and archived", "palm"),
+  reopened: l("أعاد فتح المحضر", "Reopened the minutes", "madder"),
+  deleted: l("حذف الاجتماع", "Deleted the meeting", "madder"),
+  document: l("عدّل مستنداً", "Changed a document"),
+  followup: l("حدّث المتابعة", "Updated the follow-up", "indigo"),
+  restored: l("استرجع من نسخة", "Restored from a copy", "saffron"),
+};
+export const sectionLabels: Record<string, Label> = {
+  details: l("بيانات الاجتماع", "Meeting details"),
+  participants: l("المشاركون", "Participants"),
+  agenda: l("المحاور", "Agenda"),
+  documents: l("المستندات", "Documents"),
+  minutes: l("المحضر", "Minutes"),
 };

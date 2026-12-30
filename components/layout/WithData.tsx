@@ -15,7 +15,7 @@ export function WithData({ children }: { children: (data: Data) => ReactNode }) 
   const { t } = useLang();
   if (data) return children(data);
   if (!loadProblem || loadProblem === "signedOut") return <p role="status" className="py-20 text-center text-muted">{t("جارٍ التحميل…", "Loading…")}</p>;
-  const text = {
+  const texts = {
     setup: {
       title: t("بقيت خطوة لربط قاعدة البيانات", "One step left to connect the database"),
       note: t("أضف SUPABASE_URL وSUPABASE_PUBLISHABLE_KEY في الإعدادات، ثم أعد المحاولة.", "Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to the settings, then try again."),
@@ -28,6 +28,7 @@ export function WithData({ children }: { children: (data: Data) => ReactNode }) 
       title: t("تعذّر الاتصال بقاعدة البيانات", "The database could not be reached"),
       note: t("تحقق من الإنترنت، ثم أعد المحاولة.", "Check your connection, then try again."),
     },
-  }[loadProblem];
+  };
+  const text = loadProblem === "setup" || loadProblem === "waiting" ? texts[loadProblem] : texts.failed;
   return <><PageTitle title={text.title} note={text.note} /><div className="flex flex-wrap gap-2"><Button onClick={() => void reload()}>{t("إعادة المحاولة", "Try again")}</Button>{loadProblem === "waiting" && <SignOutButton />}</div></>;
 }

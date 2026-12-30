@@ -2,14 +2,14 @@
 
 import { pick } from "./i18n";
 import { byDate, nextRef } from "./meeting";
-import { addPerson, saveMeeting, saveNow } from "./store";
-import type { Data, Lang, Meeting, Person, Txt } from "./types";
+import { addPerson, importMeeting, reload, saveNow } from "./store";
+import type { Content, Lang, Meeting, Person, Txt } from "./types";
 
 const OLD_KEY = "mahdar.v1";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function isData(value: unknown): value is Data {
-  const d = value as Data;
+export function isData(value: unknown): value is Content {
+  const d = value as Content;
   const lists = ["participants", "agenda", "docs", "recs", "proposals", "dates"] as const;
   return (
     !!d && Array.isArray(d.meetings) && Array.isArray(d.people) &&
@@ -18,7 +18,7 @@ export function isData(value: unknown): value is Data {
 }
 
 /** Meetings saved in this browser before the database was connected. */
-export function browserMeetings(): Data | null {
+export function browserMeetings(): Content | null {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(OLD_KEY) ?? "null");
     return isData(parsed) && parsed.meetings.length ? parsed : null;
@@ -36,7 +36,7 @@ async function toUuid(id: string) {
 }
 
 /** Adds meetings to the database, replacing only those that are already there under the same id. */
-export async function importData(source: Data, into: Data, lang: Lang) {
+export async function importData(source: Content, into: Content, lang: Lang) {
   const ids = new Map<string, string>([["", ""]]);
   const everyId = [
     ...source.people, ...source.meetings,
@@ -71,7 +71,8 @@ export async function importData(source: Data, into: Data, lang: Lang) {
     const at = placed.findIndex((x) => x.id === newId);
     if (at < 0) placed.push(saved);
     else placed[at] = saved;
-    saveMeeting(saved);
+    importMeeting(saved);
   }
   await saveNow();
+  await reload();
 }

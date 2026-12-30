@@ -1,42 +1,40 @@
 "use client";
 
-import { CopyPlus, Printer, RotateCcw } from "lucide-react";
+import { Copy, CopyPlus, Printer, RotateCcw } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { fmtDate, fmtStamp } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
 import { dateLabels, outcomeLabels, priorityLabels, proposalLabels, recStatusLabels } from "@/lib/labels";
 import { isBlank, person, thread, unfinished } from "@/lib/meeting";
-import { updateMeeting } from "@/lib/store";
+import { reopenMeeting } from "@/lib/store";
 import type { Meeting } from "@/lib/types";
 import { Badge } from "../ui/Badge";
 import { Button, LinkButton } from "../ui/Button";
-import { Confirm } from "../ui/Dialog";
+import { Dialog } from "../ui/Dialog";
+import { Field, TextBox } from "../ui/Fields";
+import { Logo } from "../ui/Logo";
 import { Weave } from "../ui/Weave";
 import { AttendanceSheet } from "./AttendanceSheet";
+import { DocFile } from "./DocFile";
+import { HistoryPanel } from "./HistoryPanel";
 import { MeetingFacts } from "./MeetingFacts";
-import { SignatureMark } from "./Signature";
+import { SignatureMark, SignedVia } from "./Signature";
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="mt-8"><h2 className="mb-3 border-b-2 border-madder pb-1 font-display text-xl font-semibold text-madder">{title}</h2>{children}</section>;
+  return <section className="mt-8"><h2 className="mb-3 border-b-2 border-gold pb-1 font-display text-xl font-semibold text-brand-deep">{title}</h2>{children}</section>;
 }
 
-/** The finished, signed record of one meeting. */
-export function RecordView({ meeting: m }: { meeting: Meeting }) {
+/** The minutes as a document. Also shows a draft to people who may read it but not write it. */
+export function MinutesDocument({ meeting: m }: { meeting: Meeting }) {
   const { t, tv, lang } = useLang();
-  const [asking, setAsking] = useState(false);
   const who = (id: string) => { const p = person(m, id); return p ? tv(p.name) : t("غير محدد", "Not set"); };
   const continued = m.agenda.filter(unfinished);
   return (
-    <>
-      <div className="no-print mb-5 flex flex-wrap gap-2">
-        <LinkButton href={`/meetings/new?from=${m.id}`}><CopyPlus size={18} />{t("تجهيز الاجتماع القادم", "Prepare the next meeting")}</LinkButton>
-        <Button variant="outline" onClick={() => window.print()}><Printer size={18} />{t("طباعة أو حفظ PDF", "Print or save as PDF")}</Button>
-        <Button variant="quiet" onClick={() => setAsking(true)}><RotateCcw size={18} />{t("إعادة فتح للتصحيح", "Reopen to correct")}</Button>
-      </div>
-      <article className="overflow-hidden rounded-xl border border-line bg-surface print:rounded-none print:border-0">
+    <article className="overflow-hidden rounded-xl border border-line bg-surface print:rounded-none print:border-0">
         <Weave agenda={m.agenda} className="h-10" />
         <div className="p-4 sm:p-8 print:px-0">
-          <p className="font-semibold text-muted">{t("محضر اجتماع", "Minutes of meeting")} <bdi>{m.ref}</bdi></p>
+          <Logo className="mb-4 h-28 w-auto" />
+          <p className="font-semibold text-muted">{m.archivedAt ? t("محضر اجتماع", "Minutes of meeting") : t("مسودة محضر لم تُعتمد بعد", "Draft minutes, not approved yet")} <bdi>{m.ref}</bdi></p>
           <h1 className="font-display text-3xl font-bold">{tv(m.title)}</h1>
           {!isBlank(m.purpose) && <p className="mb-6 mt-1 text-muted">{tv(m.purpose)}</p>}
           <MeetingFacts meeting={m} />
@@ -51,6 +49,11 @@ export function RecordView({ meeting: m }: { meeting: Meeting }) {
               ))}
             </ol>
           </Part>
+          {m.docs.some((d) => d.file || d.link) && (
+            <Part title={t("المستندات", "Documents")}>
+              <ul className="grid gap-3">{m.docs.filter((d) => d.file || d.link).map((d) => <li key={d.id} className="keep"><b>{tv(d.title)}</b>{d.link && <a href={d.link} target="_blank" rel="noreferrer" className="ms-3 text-sm font-semibold text-indigo underline">{t("فتح الرابط", "Open link")}</a>}<DocFile meetingId={m.id} doc={d} canEdit={false} /></li>)}</ul>
+            </Part>
+          )}
           {m.recs.length > 0 && (
             <Part title={t("التوصيات", "Recommendations")}>
               <ul className="divide-y divide-line">
@@ -82,19 +85,42 @@ export function RecordView({ meeting: m }: { meeting: Meeting }) {
             <div className="keep grid grid-cols-2 gap-6">
               {(["chair", "secretary"] as const).map((role) => {
                 const p = m.participants.find((x) => x.role === role);
-                return <div key={role}><p className="text-sm text-muted">{role === "chair" ? t("رئيس الاجتماع", "Chair") : t("مقرر الاجتماع", "Secretary")}</p><b>{p && tv(p.name)}</b><SignatureMark value={role === "chair" ? m.chairSignature : m.secretarySignature} name={p ? tv(p.name) : ""} className="mt-2 h-16 w-36" /></div>;
+                return <div key={role}><p className="text-sm text-muted">{role === "chair" ? t("رئيس الاجتماع", "Chair") : t("مقرر الاجتماع", "Secretary")}</p><b>{p && tv(p.name)}</b><SignatureMark value={role === "chair" ? m.chairSignature : m.secretarySignature} name={p ? tv(p.name) : ""} className="mt-2 h-16 w-36" /><SignedVia via={role === "chair" ? m.chairSignedVia : m.secretarySignedVia} /></div>;
               })}
             </div>
             {m.archivedAt && <p className="mt-4 text-sm text-muted">{t("تاريخ الأرشفة", "Archived")}: {fmtStamp(m.archivedAt, lang)}</p>}
           </Part>
         </div>
-      </article>
+    </article>
+  );
+}
+
+/** The finished, signed record of one meeting. It is locked until someone who runs the meeting reopens it. */
+export function RecordView({ meeting: m }: { meeting: Meeting }) {
+  const { t } = useLang();
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState("");
+  return (
+    <>
+      <div className="no-print mb-5 flex flex-wrap gap-2">
+        <LinkButton href={`/meetings/new?from=${m.id}`}><CopyPlus size={18} />{t("تجهيز الاجتماع القادم", "Prepare the next meeting")}</LinkButton>
+        <Button variant="outline" onClick={() => window.print()}><Printer size={18} />{t("طباعة أو حفظ PDF", "Print or save as PDF")}</Button>
+        <LinkButton variant="outline" href={`/meetings/new?copy=${m.id}`}><Copy size={18} />{t("نسخ لاجتماع جديد", "Copy to a new meeting")}</LinkButton>
+        {m.canManage && <Button variant="quiet" onClick={() => setAsking(true)}><RotateCcw size={18} />{t("إعادة فتح للتصحيح", "Reopen to correct")}</Button>}
+      </div>
+      <MinutesDocument meeting={m} />
+      {m.canManage && <HistoryPanel className="no-print mt-5" meetingId={m.id} />}
       {asking && (
-        <Confirm
-          title={t("إعادة فتح المحضر؟", "Reopen these minutes?")} action={t("إعادة الفتح", "Reopen")} onClose={() => setAsking(false)}
-          body={t("يخرج الاجتماع من الأرشيف حتى يوقّع الرئيس والمقرر المحضر من جديد.", "The meeting leaves the archive until the chair and secretary sign again.")}
-          onConfirm={() => updateMeeting(m.id, () => ({ archivedAt: null, chairSignature: null, secretarySignature: null }))}
-        />
+        <Dialog title={t("إعادة فتح المحضر؟", "Reopen these minutes?")} onClose={() => setAsking(false)}>
+          <p className="mb-4 text-muted">{t("يخرج الاجتماع من الأرشيف حتى يوقّع الرئيس والمقرر المحضر من جديد. يُحفظ السبب في السجل.", "The meeting leaves the archive until the chair and secretary sign again. The reason is kept in the history.")}</p>
+          <form onSubmit={(e) => { e.preventDefault(); setAsking(false); void reopenMeeting(m.id, reason.trim()); }}>
+            <Field label={t("سبب إعادة الفتح", "Reason for reopening")}><TextBox rows={2} value={reason} onChange={setReason} /></Field>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button type="submit" disabled={reason.trim().length < 3 || reason.trim().length > 500}>{t("إعادة الفتح", "Reopen")}</Button>
+              <Button variant="outline" onClick={() => setAsking(false)}>{t("رجوع", "Go back")}</Button>
+            </div>
+          </form>
+        </Dialog>
       )}
     </>
   );

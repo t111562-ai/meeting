@@ -1,10 +1,10 @@
-import { addDays, daysUntil, today } from "./format";
+import { addDays, daysUntil, toISO, today } from "./format";
 import { pick } from "./i18n";
 import type { AgendaItem, Data, Meeting, Participant, Person, Txt } from "./types";
 import type { Label } from "./labels";
 
 /** One colour per agenda item, shared by the woven strip and the agenda list. */
-export const threads = ["bg-madder", "bg-indigo", "bg-saffron", "bg-palm", "bg-clay", "bg-stone"];
+export const threads = ["bg-brand", "bg-gold", "bg-indigo", "bg-palm", "bg-clay", "bg-stone"];
 export const thread = (i: number) => threads[i % threads.length];
 
 export type Phase = "upcoming" | "today" | "awaiting" | "archived";
@@ -15,7 +15,7 @@ export function phase(m: Meeting): Phase {
 }
 export const phaseLabels: Record<Phase, Label> = {
   upcoming: { ar: "قادم", en: "Upcoming", tone: "indigo" },
-  today: { ar: "اليوم", en: "Today", tone: "madder" },
+  today: { ar: "اليوم", en: "Today", tone: "brand" },
   awaiting: { ar: "بانتظار المحضر", en: "Minutes needed", tone: "saffron" },
   archived: { ar: "مؤرشف", en: "Archived", tone: "palm" },
 };
@@ -33,8 +33,8 @@ export function noticeState(m: Meeting, p: Participant): NoticeState {
 }
 
 export function toParticipant(p: Person, role: Participant["role"] = "member"): Participant {
-  const { id, name, title, dept, email } = p;
-  return { id, name, title, dept, email, role, rsvp: "pending", notices: [], presence: null, arrivedAt: "", signature: null };
+  const { id, name, title, dept, email, hasAccount } = p;
+  return { id, name, title, dept, email, hasAccount, role, rsvp: "pending", notices: [], presence: null, arrivedAt: "", signature: null };
 }
 
 /** Topics that were left unfinished or never reached. */
@@ -42,7 +42,7 @@ export const unfinished = (a: AgendaItem) => a.outcome === "continue" || a.outco
 
 export interface CarryItem { meeting: Meeting; item: AgendaItem }
 /** Topics left open in archived meetings and not yet placed on a later agenda. */
-export function openTopics(data: Data, exceptId?: string): CarryItem[] {
+export function openTopics(data: Pick<Data, "meetings">, exceptId?: string): CarryItem[] {
   const placed = new Set(
     data.meetings.filter((m) => m.id !== exceptId).flatMap((m) => m.agenda.flatMap((a) => (a.carriedFrom ? [a.carriedFrom.itemId] : []))),
   );
@@ -61,14 +61,14 @@ export function nextRef(meetings: Meeting[], date: string) {
 
 export function blankMeeting(): Meeting {
   return {
-    id: "", ref: "", rev: 1, title: "", type: "committee", purpose: "", date: addDays(today(), 7), time: "10:00", duration: 60,
+    id: "", version: 0, canManage: true, ref: "", rev: 1, title: "", type: "committee", purpose: "", date: addDays(today(), 7), time: "10:00", duration: 60,
     mode: "inPerson", building: "", room: "", link: "", participants: [], agenda: [], docs: [], recs: [], proposals: [], dates: [],
     notes: "", nextDate: "", chairSignature: null, secretarySignature: null, archivedAt: null,
   };
 }
 
 /** Starts the next meeting from a finished one: same people and place, unfinished topics on the agenda. */
-export function followUpMeeting(prev: Meeting, data: Data): Meeting {
+export function followUpMeeting(prev: Meeting, data: Pick<Data, "meetings">): Meeting {
   const carried = openTopics(data).filter((c) => c.meeting.id === prev.id);
   return {
     ...blankMeeting(),
@@ -78,6 +78,30 @@ export function followUpMeeting(prev: Meeting, data: Data): Meeting {
     agenda: carried.map(carry),
   };
 }
+/** The same meeting again: people, topics and documents, without what happened in it. */
+export function copyMeeting(prev: Meeting): Meeting {
+  return {
+    ...blankMeeting(),
+    title: prev.title, type: prev.type, purpose: prev.purpose, time: prev.time, duration: prev.duration, mode: prev.mode,
+    building: prev.building, room: prev.room, link: prev.link,
+    participants: prev.participants.map((p) => toParticipant(p, p.role)),
+    agenda: prev.agenda.map((a) => ({ id: crypto.randomUUID(), title: a.title, minutes: a.minutes, presenterId: a.presenterId, discussion: "", outcome: null })),
+    docs: prev.docs.map((d) => ({ id: crypto.randomUUID(), title: d.title, ownerId: d.ownerId, required: d.required, ready: false, link: "" })),
+  };
+}
+
+export type Repeat = "once" | "weekly" | "biweekly" | "monthly";
+/** Dates of a repeating meeting. A month without that day uses its last day. */
+export function repeatDates(first: string, every: Repeat, count: number): string[] {
+  if (every === "once") return [first];
+  return Array.from({ length: count }, (_, i) => {
+    if (every !== "monthly") return addDays(first, i * (every === "weekly" ? 7 : 14));
+    const [y, m, day] = first.split("-").map(Number);
+    const last = new Date(y, m + i, 0).getDate();
+    return toISO(new Date(y, m - 1 + i, Math.min(day, last)));
+  });
+}
+
 export function carry({ meeting, item }: CarryItem): AgendaItem {
   return {
     ...item, id: crypto.randomUUID(), carriedFrom: { meetingId: meeting.id, itemId: item.id }, discussion: "", outcome: null,

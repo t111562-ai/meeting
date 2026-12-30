@@ -8,14 +8,14 @@ import { addDays, today, uid } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
 import { dateLabels, outcomeLabels, priorityLabels, proposalLabels } from "@/lib/labels";
 import { closingGaps, thread, unfinished } from "@/lib/meeting";
-import { updateMeeting } from "@/lib/store";
+import { archiveMeeting, signMinutes, updateMeeting, useData } from "@/lib/store";
 import type { Meeting } from "@/lib/types";
 import { EditorRow } from "../forms/EditorRow";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Choice, Field, Input, Select, TextBox } from "../ui/Fields";
 import { Empty, Panel } from "../ui/Panel";
-import { SignatureDialog, SignatureMark } from "./Signature";
+import { SignatureDialog, SignatureMark, SignedVia } from "./Signature";
 
 type ListKey = "agenda" | "recs" | "proposals" | "dates";
 
@@ -23,12 +23,13 @@ export function MinutesTab({ meeting: m }: { meeting: Meeting }) {
   const { t, tv } = useLang();
   const router = useRouter();
   const [signing, setSigning] = useState<"chair" | "secretary" | null>(null);
+  const meId = useData()?.me.personId;
   const gaps = closingGaps(m);
   const people = [{ value: "", text: t("اختر شخصاً", "Choose a person") }, ...m.participants.map((p) => ({ value: p.id, text: tv(p.name) }))];
   const holder = (role: "chair" | "secretary") => m.participants.find((p) => p.role === role);
 
-  /** Signatures approve the text as signed, so any later edit clears them. */
-  const save = (change: (x: Meeting) => Partial<Meeting>) => updateMeeting(m.id, (x) => ({ ...change(x), chairSignature: null, secretarySignature: null }));
+  /** Signatures approve the text as signed, so the store clears them on every edit. */
+  const save = (change: (x: Meeting) => Partial<Meeting>) => updateMeeting(m.id, change);
   const patch = <K extends ListKey>(key: K, id: string, p: Partial<Meeting[K][number]>) =>
     save((x) => ({ [key]: x[key].map((r) => (r.id === id ? { ...r, ...p } : r)) }));
   const add = <K extends ListKey>(key: K, item: Meeting[K][number]) => save((x) => ({ [key]: [...x[key], item] }));
@@ -116,10 +117,13 @@ export function MinutesTab({ meeting: m }: { meeting: Meeting }) {
           {(["chair", "secretary"] as const).map((role) => {
             const who = holder(role);
             const value = role === "chair" ? m.chairSignature : m.secretarySignature;
+            const elsewhere = who?.hasAccount && who.id !== meId;
             return (
               <div key={role} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-ground p-4">
                 <div><span className="text-sm text-muted">{role === "chair" ? t("رئيس الاجتماع", "Chair") : t("مقرر الاجتماع", "Secretary")}</span><b className="block">{who ? tv(who.name) : t("غير محدد", "Not set")}</b></div>
-                {value ? <SignatureMark value={value} name={who ? tv(who.name) : ""} /> : <Button variant="outline" disabled={!who} onClick={() => setSigning(role)}><PenLine size={18} />{t("توقيع المحضر", "Sign minutes")}</Button>}
+                {value ? <div><SignatureMark value={value} name={who ? tv(who.name) : ""} /><SignedVia via={role === "chair" ? m.chairSignedVia : m.secretarySignedVia} /></div>
+                  : elsewhere ? <div><span className="block text-sm text-muted">{t("يوقّع من حسابه", "Signs from their account")}</span><Button variant="quiet" className="px-0" onClick={() => signMinutes(m.id, role, "paper")}>{t("وقّع ورقياً", "Signed on paper")}</Button></div>
+                    : <Button variant="outline" disabled={!who} onClick={() => setSigning(role)}><PenLine size={18} />{t("توقيع المحضر", "Sign minutes")}</Button>}
               </div>
             );
           })}
@@ -133,7 +137,7 @@ export function MinutesTab({ meeting: m }: { meeting: Meeting }) {
           </div>
         )}
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button disabled={gaps.length > 0} onClick={() => { updateMeeting(m.id, () => ({ archivedAt: new Date().toISOString() })); router.replace(`/meetings/${m.id}`); }}>
+          <Button disabled={gaps.length > 0} onClick={() => { archiveMeeting(m.id); router.replace(`/meetings/${m.id}`); }}>
             <Archive size={18} />{t("اعتماد وأرشفة", "Approve and archive")}
           </Button>
           {!gaps.length && <Badge label={{ ar: "جاهز للأرشفة", en: "Ready to archive", tone: "palm" }} />}
@@ -143,7 +147,7 @@ export function MinutesTab({ meeting: m }: { meeting: Meeting }) {
       {signing && (
         <SignatureDialog
           name={tv(holder(signing)?.name ?? "")} onClose={() => setSigning(null)}
-          onSave={(v) => { updateMeeting(m.id, () => (signing === "chair" ? { chairSignature: v } : { secretarySignature: v })); setSigning(null); }}
+          onSave={(v) => { signMinutes(m.id, signing, v); setSigning(null); }} onPaper={() => { signMinutes(m.id, signing, "paper"); setSigning(null); }}
         />
       )}
     </div>

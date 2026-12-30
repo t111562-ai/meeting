@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { daysUntil, fmtRelative } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
-import { byDate, isOverdue, noticeState, openTopics, phase, thread } from "@/lib/meeting";
+import { attended, byDate, isOverdue, noticeState, openTopics, phase, thread } from "@/lib/meeting";
 import { useStatus } from "@/lib/store";
 import type { Data } from "@/lib/types";
 import { WithData } from "../layout/WithData";
@@ -19,7 +19,19 @@ import { Weave } from "../ui/Weave";
 function useTasks(data: Data) {
   const { t, tv } = useLang();
   const tasks: { key: string; href: string; tone: string; title: string; note: string }[] = [];
-  for (const m of data.meetings.filter((x) => !x.archivedAt).sort(byDate)) {
+  const meId = data.me.personId;
+  const open = data.meetings.filter((x) => !x.archivedAt).sort(byDate);
+  for (const m of meId ? open : []) {
+    const me = m.participants.find((p) => p.id === meId);
+    if (!me) continue;
+    const note = tv(m.title);
+    const left = daysUntil(m.date);
+    const papers = m.docs.filter((d) => d.ownerId === meId && !d.ready).length;
+    if (left >= 0 && me.rsvp === "pending") tasks.push({ key: `${m.id}r`, href: `/meetings/${m.id}`, tone: "bg-saffron", title: t("أكّد حضورك أو اعتذر", "Say whether you will attend"), note });
+    if (!me.signature && (attended(me) || (left === 0 && !me.presence))) tasks.push({ key: `${m.id}s`, href: `/meetings/${m.id}`, tone: "bg-madder", title: t("وقّع حضورك", "Sign your attendance"), note });
+    if (left >= 0 && papers) tasks.push({ key: `${m.id}p`, href: `/meetings/${m.id}`, tone: "bg-indigo", title: t(`مستندات مطلوبة منك: ${papers}`, `Documents you need to prepare: ${papers}`), note });
+  }
+  for (const m of open.filter((x) => x.canManage)) {
     const note = tv(m.title);
     const left = daysUntil(m.date);
     const waiting = m.participants.filter((p) => noticeState(m, p) !== "sent").length;
@@ -29,7 +41,7 @@ function useTasks(data: Data) {
     if (left >= 0 && left <= 7 && papers) tasks.push({ key: `${m.id}d`, href: `/meetings/${m.id}?tab=prepare`, tone: "bg-indigo", title: t(`مستندات إلزامية غير جاهزة: ${papers}`, `Required documents not ready: ${papers}`), note });
   }
   for (const m of data.meetings.filter((x) => x.archivedAt)) {
-    for (const r of m.recs.filter(isOverdue)) tasks.push({ key: r.id, href: "/follow-up", tone: "bg-madder", title: t("توصية تجاوزت موعدها", "Recommendation overdue"), note: tv(r.text) });
+    for (const r of m.recs.filter((x) => isOverdue(x) && (m.canManage || (meId && x.ownerId === meId)))) tasks.push({ key: r.id, href: "/follow-up", tone: "bg-madder", title: t("توصية تجاوزت موعدها", "Recommendation overdue"), note: tv(r.text) });
   }
   return tasks;
 }
@@ -45,19 +57,19 @@ function Home({ data }: { data: Data }) {
   const Arrow = lang === "ar" ? ArrowLeft : ArrowRight;
   const totals = [
     { href: "/meetings", n: open.length, text: t("اجتماعات مفتوحة", "Open meetings"), color: "text-indigo" },
-    { href: "/follow-up", n: archived.flatMap((m) => m.recs).filter((r) => r.status !== "done").length, text: t("توصيات قيد المتابعة", "Recommendations to follow"), color: "text-madder" },
+    { href: "/follow-up", n: archived.flatMap((m) => m.recs).filter((r) => r.status !== "done").length, text: t("توصيات قيد المتابعة", "Recommendations to follow"), color: "text-brand" },
     { href: "/follow-up?view=topics", n: openTopics(data).length, text: t("موضوعات للاستكمال", "Topics to continue"), color: "text-saffron-ink" },
     { href: "/archive", n: archived.length, text: t("اجتماعات مؤرشفة", "Archived meetings"), color: "text-palm" },
   ];
   return (
     <>
       <PageTitle title={t("اجتماعاتك", "Your meetings")} action={<LinkButton href="/meetings/new"><Plus size={18} />{t("اجتماع جديد", "New meeting")}</LinkButton>} />
-      {!data.meetings.length && <StartPanel data={data} />}
+      {!data.meetings.length && data.me.isAdmin && <StartPanel data={data} />}
       {next ? (
         <section className="mb-6 overflow-hidden rounded-xl border border-line bg-surface">
           <Weave agenda={next.agenda} className="h-14 sm:h-20" />
           <div className="p-4 sm:p-8">
-            <p className="font-semibold text-madder">{t("الاجتماع التالي", "Next meeting")} · {fmtRelative(next.date, lang)}</p>
+            <p className="font-semibold text-gold-ink">{t("الاجتماع التالي", "Next meeting")} · {fmtRelative(next.date, lang)}</p>
             <h2 className="mb-5 font-display text-3xl font-bold sm:text-4xl">{tv(next.title)}</h2>
             <MeetingFacts meeting={next} />
             <PrayerTimes meeting={next} />

@@ -8,8 +8,15 @@
   --color-line: #dad8dd;
   --color-field: #8f868b;
 
+  /* The commission's grey and gold, darkened where text needs contrast. */
+  --color-brand: #4d5359;
+  --color-brand-deep: #33383d;
+  --color-gold: #c6a16d;
+  --color-gold-ink: #7a5516;
+  --color-gold-soft: #f7efe1;
+
+  /* Red means late, absent or refused, and nothing else. */
   --color-madder: #8c1c35;
-  --color-madder-deep: #5a1023;
   --color-madder-soft: #f8e7ea;
   --color-indigo: #28477a;
   --color-indigo-soft: #e6ecf6;
@@ -40,7 +47,7 @@
   button, a, select, summary, label { touch-action: manipulation; }
   button:not(:disabled), select, summary { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-indigo); outline-offset: 2px; }
-  ::selection { background: var(--color-saffron); color: var(--color-ink); }
+  ::selection { background: var(--color-gold); color: var(--color-ink); }
 }
 
 /* Woven motifs. White shapes laid over a coloured thread. */

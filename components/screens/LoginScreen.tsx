@@ -8,6 +8,7 @@ import { DetailFields, detailsOk } from "../account/DetailFields";
 import { accountMessages } from "../account/messages";
 import { Button } from "../ui/Button";
 import { Choice, Field, Input } from "../ui/Fields";
+import { Logo } from "../ui/Logo";
 import { PageTitle, Panel } from "../ui/Panel";
 
 type Mode = "in" | "up";
@@ -40,10 +41,11 @@ export function LoginScreen() {
     <div className="mx-auto max-w-md">
       <PageTitle title={joining ? t("حساب جديد", "Create an account") : t("تسجيل الدخول", "Sign in")} note={joining ? t("بعد إنشاء الحساب يوافق عليه المسؤول لتشاهد الاجتماعات.", "Once created, an admin approves your account so you can see meetings.") : undefined} />
       <Panel>
+        <Logo className="mx-auto mb-5 h-44 w-auto" />
         <div className="mb-5">
           <Choice<Mode>
             name={t("الدخول أو إنشاء حساب", "Sign in or sign up")} value={mode} onChange={(m) => { setMode(m); setTried(false); setProblem("ok"); }}
-            labels={{ in: { ar: "تسجيل الدخول", en: "Sign in", tone: "madder" }, up: { ar: "حساب جديد", en: "Sign up", tone: "madder" } }}
+            labels={{ in: { ar: "تسجيل الدخول", en: "Sign in", tone: "brand" }, up: { ar: "حساب جديد", en: "Sign up", tone: "brand" } }}
           />
         </div>
         <form noValidate className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void send(); }}>

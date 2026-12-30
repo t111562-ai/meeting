@@ -1,20 +1,26 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { deleteMeeting, loadData, storeMeeting, storePerson, type Problem } from "@/app/actions";
-import type { Data, Meeting, Person } from "./types";
+import { applyChange, loadData, restoreMeeting, storeMeeting, storePerson, type Change, type Problem, type Result } from "@/app/actions";
+import type { Channel, Data, Doc, Meeting, NoticeKind, Participant, Person, Presence, RecStatus, Rsvp } from "./types";
 
 /* The screen changes at once; each change is then saved to the database in order. */
 
 export interface Status {
   loadProblem: Problem | null;
+  /** The database did not answer. The changes are kept and can be sent again. */
   saveFailed: boolean;
+  /** The database refused a change, so the screen went back to what is saved. */
+  refused: Problem | null;
+  /** Someone else saved this meeting first. This is the copy that was not saved. */
+  conflict: Meeting | null;
   /** Accounts waiting for this admin's approval. */
   requests: number;
 }
 
+const idle: Status = { loadProblem: null, saveFailed: false, refused: null, conflict: null, requests: 0 };
 let state: Data | null = null;
-let status: Status = { loadProblem: null, saveFailed: false, requests: 0 };
+let status: Status = idle;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((fn) => fn());
 const setStatus = (patch: Partial<Status>) => {
@@ -22,12 +28,19 @@ const setStatus = (patch: Partial<Status>) => {
   emit();
 };
 
-const waiting = { people: new Map<string, Person>(), meetings: new Set<string>(), removed: new Set<string>() };
-let saving = false;
+interface Job {
+  key: string;
+  meeting: string;
+  run: () => Promise<Result<unknown>>;
+}
+let jobs: Job[] = [];
+let flushing: Promise<void> | null = null;
 let loading = false;
 let edits = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
-const unsaved = () => saving || waiting.people.size + waiting.meetings.size + waiting.removed.size > 0;
+/** Versions this page created, so a form opened during a save still knows its copy is current. */
+const ours = new Map<string, number>();
+const unsaved = () => !!flushing || jobs.length > 0;
 
 export async function reload() {
   // Nobody is signed in on this page, so there is nothing to load.
@@ -49,42 +62,43 @@ export async function reload() {
   }
 }
 
-async function saveNext(): Promise<boolean> {
-  const attempt = async (work: Promise<{ ok: boolean }>) => (await work.catch(() => ({ ok: false }))).ok;
-  for (const [id, person] of waiting.people) {
-    if (!(await attempt(storePerson(person)))) return false;
-    waiting.people.delete(id);
-  }
-  for (const id of waiting.removed) {
-    if (!(await attempt(deleteMeeting(id)))) return false;
-    waiting.removed.delete(id);
-  }
-  for (const id of waiting.meetings) {
-    waiting.meetings.delete(id);
-    const meeting = state?.meetings.find((m) => m.id === id);
-    if (meeting && !(await attempt(storeMeeting(meeting)))) {
-      if (!waiting.removed.has(id)) waiting.meetings.add(id);
-      return false;
+async function flush() {
+  let refused = false;
+  while (jobs.length) {
+    const job = jobs.shift()!;
+    const r = await job.run().catch((): Result<unknown> => ({ ok: false, problem: "failed" }));
+    if (r.ok) continue;
+    if (r.problem === "failed" || r.problem === "setup") {
+      jobs.unshift(job);
+      setStatus({ saveFailed: true });
+      return refused;
     }
+    refused = true;
+    const mine = state?.meetings.find((m) => m.id === job.meeting) ?? null;
+    jobs = jobs.filter((j) => j.meeting !== job.meeting);
+    setStatus(r.problem === "stale" && job.key.startsWith("save:") ? { conflict: mine } : { refused: r.problem });
   }
-  return true;
+  if (status.saveFailed) setStatus({ saveFailed: false });
+  return refused;
 }
-
-export async function saveNow() {
+/** Sends everything that is waiting, and finishes when it is saved. */
+export function saveNow(): Promise<void> {
   clearTimeout(timer);
-  if (saving) return;
-  saving = true;
-  let ok = true;
-  while (ok && waiting.people.size + waiting.meetings.size + waiting.removed.size > 0) ok = await saveNext();
-  saving = false;
-  if (status.saveFailed === ok) setStatus({ saveFailed: !ok });
+  flushing ??= flush().then((refused) => {
+    flushing = null;
+    if (refused) return reload();
+  });
+  return flushing;
 }
 
-function change(next: Data) {
+function change(next: Data, job: Job, wait = 0) {
   state = next;
   edits++;
+  // Typing in one meeting is one save, unless something else was changed in between.
+  if (jobs.at(-1)?.key === job.key) jobs[jobs.length - 1] = job;
+  else jobs.push(job);
   clearTimeout(timer);
-  timer = setTimeout(saveNow, 500);
+  timer = setTimeout(() => void saveNow(), wait);
   emit();
 }
 
@@ -92,10 +106,13 @@ const onFocus = () => void reload();
 const onLeave = (e: BeforeUnloadEvent) => {
   if (unsaved()) e.preventDefault();
 };
+let clock: ReturnType<typeof setInterval> | undefined;
 function subscribe(fn: () => void) {
   if (!listeners.size) {
     window.addEventListener("focus", onFocus);
     window.addEventListener("beforeunload", onLeave);
+    // Replies and signatures come from other devices while the page is open.
+    clock = setInterval(() => { if (status.saveFailed) void saveNow(); else if (document.visibilityState === "visible") void reload(); }, 30000);
     if (!state) void reload();
   }
   listeners.add(fn);
@@ -104,35 +121,126 @@ function subscribe(fn: () => void) {
     if (!listeners.size) {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("beforeunload", onLeave);
+      clearInterval(clock);
     }
   };
 }
 
-const idle: Status = { loadProblem: null, saveFailed: false, requests: 0 };
 /** Null until the database answers. */
-export const useData = () => useSyncExternalStore<Data | null>(subscribe, () => state, () => null);
-export const useStatus = () => useSyncExternalStore(subscribe, () => status, () => idle);
+export const getData = () => state;
+export const getStatus = () => status;
+export const useData = () => useSyncExternalStore<Data | null>(subscribe, getData, () => null);
+export const useStatus = () => useSyncExternalStore(subscribe, getStatus, () => idle);
+export const dismissRefusal = () => setStatus({ refused: null });
 
-const current = (): Data => state ?? { meetings: [], people: [] };
-
-export const saveMeeting = (m: Meeting) => {
+const current = (): Data => state ?? { meetings: [], people: [], me: { personId: "", isAdmin: false } };
+const patched = (id: string, patch: (m: Meeting) => Partial<Meeting>): Data => {
   const d = current();
-  const exists = d.meetings.some((x) => x.id === m.id);
-  waiting.meetings.add(m.id);
-  change({ ...d, meetings: exists ? d.meetings.map((x) => (x.id === m.id ? m : x)) : [...d.meetings, m] });
+  return { ...d, meetings: d.meetings.map((m) => (m.id === id ? { ...m, ...patch(m) } : m)) };
 };
+const placed = (m: Meeting): Data => {
+  const d = current();
+  return { ...d, meetings: d.meetings.some((x) => x.id === m.id) ? d.meetings.map((x) => (x.id === m.id ? m : x)) : [...d.meetings, m] };
+};
+
+/* Text of a meeting ------------------------------------------------------- */
+
+/** The newest version of a copy this page made itself. */
+function currentVersion(id: string, version: number) {
+  while (ours.has(`${id}:${version}`)) version = ours.get(`${id}:${version}`)!;
+  return version;
+}
+
+export function saveMeeting(m: Meeting) {
+  const old = current().meetings.find((x) => x.id === m.id);
+  const next: Meeting = {
+    ...m, version: currentVersion(m.id, m.version), chairSignature: null, secretarySignature: null,
+    // Replies, attendance and signatures are saved on their own, so the newest ones win over a form's older copy.
+    participants: m.participants.map((p) => {
+      const now = old?.participants.find((x) => x.id === p.id);
+      return now ? { ...p, rsvp: now.rsvp, notices: now.notices, presence: now.presence, arrivedAt: now.arrivedAt, signature: now.signature, signedVia: now.signedVia } : p;
+    }),
+  };
+  change(placed(next), {
+    key: `save:${m.id}`, meeting: m.id,
+    run: async () => {
+      // Sends the text as it was here, so a signature given next never covers words typed after it.
+      const version = currentVersion(m.id, next.version);
+      const r = await storeMeeting({ ...next, version });
+      if (r.ok) {
+        if (r.value.version !== version) ours.set(`${m.id}:${version}`, r.value.version);
+        state = patched(m.id, () => r.value);
+        emit();
+      }
+      return r;
+    },
+  }, 500);
+}
 export const updateMeeting = (id: string, patch: (m: Meeting) => Partial<Meeting>) => {
   const m = current().meetings.find((x) => x.id === id);
   if (m) saveMeeting({ ...m, ...patch(m) });
 };
-export const removeMeeting = (id: string) => {
-  const d = current();
-  waiting.meetings.delete(id);
-  waiting.removed.add(id);
-  change({ ...d, meetings: d.meetings.filter((m) => m.id !== id) });
-};
+/** After someone else saved first: keep their copy, or save this one over it. */
+export function settleConflict(keepMine: boolean) {
+  const mine = status.conflict;
+  setStatus({ conflict: null });
+  const theirs = current().meetings.find((m) => m.id === mine?.id);
+  if (keepMine && mine && theirs) saveMeeting({ ...mine, version: theirs.version });
+}
+export const importMeeting = (m: Meeting) => change(placed(m), { key: `import:${m.id}`, meeting: m.id, run: () => restoreMeeting(m) });
 export const addPerson = (p: Person) => {
   const d = current();
-  waiting.people.set(p.id, p);
-  change({ ...d, people: d.people.some((x) => x.id === p.id) ? d.people.map((x) => (x.id === p.id ? p : x)) : [...d.people, p] });
+  change({ ...d, people: d.people.some((x) => x.id === p.id) ? d.people.map((x) => (x.id === p.id ? { ...x, ...p } : x)) : [...d.people, p] }, { key: `person:${p.id}`, meeting: "", run: () => storePerson(p) });
+};
+
+/* Small changes ----------------------------------------------------------- */
+
+const send = (meeting: string, next: Data, what: Change, key = "") =>
+  change(next, { key: key || `${what.name}:${crypto.randomUUID()}`, meeting, run: () => applyChange(what) });
+const withPerson = (id: string, person: string, patch: (p: Participant) => Partial<Participant>, extra: Partial<Meeting> = {}) =>
+  patched(id, (m) => ({ ...extra, participants: m.participants.map((p) => (p.id === person ? { ...p, ...patch(p) } : p)) }));
+/** Attendance is part of the signed minutes, so changing it clears their approval. */
+const unapproved = { chairSignature: null, secretarySignature: null };
+const via = (person: string, drawing: string) => (drawing === "paper" ? "paper" as const : person === current().me.personId ? "account" as const : "device" as const);
+
+export const setReply = (meeting: string, person: string, answer: Rsvp) =>
+  send(meeting, withPerson(meeting, person, () => ({ rsvp: answer })), { name: "set_reply", args: { meeting, person, answer } }, `reply:${meeting}:${person}`);
+export const logNotice = (meeting: string, persons: string[], kind: NoticeKind, channel: Channel) => {
+  const at = new Date().toISOString();
+  send(meeting, patched(meeting, (m) => ({ participants: m.participants.map((p) => (persons.includes(p.id) ? { ...p, notices: [...p.notices, { kind, channel, at, rev: m.rev }] } : p)) })), { name: "log_notice", args: { meeting, persons, kind, channel } });
+};
+export const setAttendance = (meeting: string, person: string, state: Presence, arrivedAt: string) => {
+  const here = state === "present" || state === "late";
+  send(
+    meeting, withPerson(meeting, person, () => ({ presence: state, arrivedAt: here ? arrivedAt : "", ...(here ? {} : { signature: null, signedVia: null }) }), unapproved),
+    { name: "set_attendance", args: { meeting, person, state, arrived: (here && arrivedAt) || null } }, `attendance:${meeting}:${person}`,
+  );
+};
+export const signAttendance = (meeting: string, person: string, drawing: string, now: string) =>
+  send(meeting, withPerson(meeting, person, (p) => ({ signature: drawing, signedVia: via(person, drawing), presence: p.presence ?? "present", arrivedAt: p.arrivedAt || now }), unapproved), { name: "sign_attendance", args: { meeting, person, drawing } });
+export function signMinutes(meeting: string, as_role: "chair" | "secretary", drawing: string) {
+  const who = current().meetings.find((m) => m.id === meeting)?.participants.find((p) => p.role === as_role)?.id ?? "";
+  change(patched(meeting, () => (as_role === "chair" ? { chairSignature: drawing, chairSignedVia: via(who, drawing) } : { secretarySignature: drawing, secretarySignedVia: via(who, drawing) })), {
+    key: `minutes:${as_role}:${meeting}`, meeting,
+    // The version is read when sending, after any text still waiting has been saved.
+    run: () => applyChange({ name: "sign_minutes", args: { meeting, as_role, drawing, base: current().meetings.find((m) => m.id === meeting)?.version ?? 0 } }),
+  });
+}
+export const setDocReady = (meeting: string, document: string, ready: boolean) =>
+  send(meeting, patched(meeting, (m) => ({ docs: m.docs.map((d: Doc) => (d.id === document ? { ...d, ready } : d)) })), { name: "set_document_ready", args: { document, ready } }, `ready:${document}`);
+export const setProgress = (meeting: string, recommendation: string, status: RecStatus) =>
+  send(meeting, patched(meeting, (m) => ({ recs: m.recs.map((r) => (r.id === recommendation ? { ...r, status } : r)) })), { name: "set_progress", args: { recommendation, state: status } }, `progress:${recommendation}`);
+export const settleDate = (meeting: string, item: string, day: string) =>
+  send(meeting, patched(meeting, (m) => ({ dates: m.dates.map((d) => (d.id === item ? { ...d, state: "decided", date: day } : d)) })), { name: "settle_date", args: { item, day } });
+export const archiveMeeting = (meeting: string) =>
+  send(meeting, patched(meeting, () => ({ archivedAt: new Date().toISOString() })), { name: "archive_meeting", args: { meeting } });
+export async function reopenMeeting(meeting: string, reason: string) {
+  send(meeting, patched(meeting, () => ({ archivedAt: null, ...unapproved })), { name: "reopen_meeting", args: { meeting, reason } });
+  // Reopening gives the meeting a new version, which the next edit needs.
+  await saveNow();
+  await reload();
+}
+export const removeMeeting = (meeting: string) => {
+  const d = current();
+  send(meeting, { ...d, meetings: d.meetings.filter((m) => m.id !== meeting) }, { name: "delete_meeting", args: { meeting } });
 };

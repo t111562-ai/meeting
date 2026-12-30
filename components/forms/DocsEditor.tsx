@@ -16,7 +16,7 @@ export function DocsEditor({ draft, onChange, showErrors }: { draft: Meeting; on
   const set = (id: string, patch: Partial<Doc>) => onChange(docs.map((d) => (d.id === id ? { ...d, ...patch } : d)));
   const people = [{ value: "", text: t("غير محدد", "Not assigned") }, ...draft.participants.map((p) => ({ value: p.id, text: tv(p.name) }))];
   return (
-    <Panel title={t("الأوراق والمستندات", "Papers and documents")} note={t("أضف المستندات المطلوبة إن وجدت.", "Add any documents people need to bring or read.")}>
+    <Panel title={t("الأوراق والمستندات", "Papers and documents")} note={t("أضف المستندات المطلوبة إن وجدت. تُرفع الملفات من صفحة الاجتماع بعد الحفظ.", "Add any documents people need. Files are uploaded on the meeting page after saving.")}>
       {docs.length === 0 && <Empty>{t("لا توجد مستندات مطلوبة لهذا الاجتماع.", "No documents are needed for this meeting.")}</Empty>}
       <ul className="grid gap-3">
         {docs.map((d) => (
@@ -32,7 +32,7 @@ export function DocsEditor({ draft, onChange, showErrors }: { draft: Meeting; on
                 <Input type="url" dir="ltr" value={d.link} onChange={(e) => set(d.id, { link: e.target.value })} />
               </Field>
               <label className="flex min-h-11 items-center gap-2 self-end font-semibold">
-                <input type="checkbox" className="size-5 accent-madder" checked={d.required} onChange={(e) => set(d.id, { required: e.target.checked })} />
+                <input type="checkbox" className="size-5 accent-brand" checked={d.required} onChange={(e) => set(d.id, { required: e.target.checked })} />
                 {t("مستند إلزامي", "Required document")}
               </label>
             </div>

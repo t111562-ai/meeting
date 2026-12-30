@@ -1,18 +1,23 @@
 import "server-only";
 
 import { database } from "./supabase";
-import type { Account } from "./types";
+import type { Account, LinkChoice } from "./types";
 
 type Row = Record<string, unknown>;
 export const toAccount = (r: Row, email: string): Account => ({
   id: String(r.id), name: String(r.full_name), department: String(r.department), phone: String(r.phone), email,
-  isAdmin: !!r.is_admin, isApproved: !!r.is_approved,
+  isAdmin: !!r.is_admin, isApproved: !!r.is_approved, personId: String(r.person_id ?? ""),
 });
 
-export async function listAccounts(): Promise<Account[]> {
+/** Every account, and the participants an account can be linked to. Admins only. */
+export async function listAccounts(): Promise<{ accounts: Account[]; people: LinkChoice[] }> {
   const db = await database();
   const { data } = (await db?.rpc("list_accounts")) ?? {};
-  return Array.isArray(data) ? (data as Row[]).map((r) => toAccount(r, String(r.email))) : [];
+  const found = data as { accounts: Row[]; people: Row[] } | null | undefined;
+  return {
+    accounts: (found?.accounts ?? []).map((r) => toAccount(r, String(r.email))),
+    people: (found?.people ?? []).map((r) => ({ id: String(r.id), name: String(r.name), email: String(r.email ?? ""), taken: !!r.profile_id })),
+  };
 }
 
 /** The signed-in person, or null. */

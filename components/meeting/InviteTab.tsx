@@ -7,7 +7,7 @@ import { useLang } from "@/lib/i18n";
 import { channelLabels, noticeLabels, roleLabels, rsvpLabels } from "@/lib/labels";
 import { noticeState, type NoticeState } from "@/lib/meeting";
 import { calendarFile, download, mailLink, noticeBody, noticeSubject } from "@/lib/message";
-import { updateMeeting } from "@/lib/store";
+import { logNotice, setReply } from "@/lib/store";
 import type { Channel, Lang, Meeting, NoticeKind } from "@/lib/types";
 import type { Label } from "@/lib/labels";
 import { Badge } from "../ui/Badge";
@@ -33,11 +33,7 @@ export function InviteTab({ meeting: m }: { meeting: Meeting }) {
   const targets = m.participants.filter((p) => chosen.includes(p.id));
   const all = targets.length === m.participants.length;
 
-  const log = (channel: Channel) => {
-    const at = new Date().toISOString();
-    const ids = targets.map((p) => p.id);
-    updateMeeting(m.id, (x) => ({ participants: x.participants.map((p) => (ids.includes(p.id) ? { ...p, notices: [...p.notices, { kind, channel, at, rev: x.rev }] } : p)) }));
-  };
+  const log = (channel: Channel) => logNotice(m.id, targets.map((p) => p.id), kind, channel);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(`${noticeSubject(m, kind, msgLang)}\n\n${body}`);
@@ -79,12 +75,12 @@ export function InviteTab({ meeting: m }: { meeting: Meeting }) {
               <li key={p.id} className="grid gap-2 py-4 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <label className="flex min-h-11 min-w-0 gap-3">
-                    <input type="checkbox" className="mt-1 size-5 shrink-0 accent-madder" checked={chosen.includes(p.id)} onChange={() => setChosen((c) => (c.includes(p.id) ? c.filter((x) => x !== p.id) : [...c, p.id]))} />
+                    <input type="checkbox" className="mt-1 size-5 shrink-0 accent-brand" checked={chosen.includes(p.id)} onChange={() => setChosen((c) => (c.includes(p.id) ? c.filter((x) => x !== p.id) : [...c, p.id]))} />
                     <span className="min-w-0"><b>{tv(p.name)}</b><span className="block text-sm text-muted">{t(roleLabels[p.role].ar, roleLabels[p.role].en)}</span></span>
                   </label>
                   <Badge label={stateLabels[noticeState(m, p)]} />
                 </div>
-                <Choice name={t(`رد ${tv(p.name)}`, `Reply from ${tv(p.name)}`)} value={p.rsvp} labels={rsvpLabels} onChange={(rsvp) => updateMeeting(m.id, (x) => ({ participants: x.participants.map((y) => (y.id === p.id ? { ...y, rsvp } : y)) }))} />
+                <Choice name={t(`رد ${tv(p.name)}`, `Reply from ${tv(p.name)}`)} value={p.rsvp} labels={rsvpLabels} onChange={(rsvp) => setReply(m.id, p.id, rsvp)} />
                 {last && (
                   <p className="text-sm text-muted">
                     {t(noticeLabels[last.kind].ar, noticeLabels[last.kind].en)} · {t(channelLabels[last.channel].ar, channelLabels[last.channel].en)} · {fmtStamp(last.at, lang)}

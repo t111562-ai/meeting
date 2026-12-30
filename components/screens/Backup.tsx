@@ -6,7 +6,7 @@ import { today } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
 import { download } from "@/lib/message";
 import { importData, isData } from "@/lib/import";
-import type { Data } from "@/lib/types";
+import type { Content, Data } from "@/lib/types";
 import { Button } from "../ui/Button";
 import { Confirm } from "../ui/Dialog";
 import { Panel } from "../ui/Panel";
@@ -14,7 +14,7 @@ import { Panel } from "../ui/Panel";
 export function Backup({ data }: { data: Data }) {
   const { t, lang } = useLang();
   const file = useRef<HTMLInputElement>(null);
-  const [incoming, setIncoming] = useState<Data | null>(null);
+  const [incoming, setIncoming] = useState<Content | null>(null);
   const [note, setNote] = useState("");
   const open = async (f?: File) => {
     if (!f) return;
@@ -30,8 +30,8 @@ export function Backup({ data }: { data: Data }) {
   return (
     <Panel className="mt-8" title={t("نسخة احتياطية", "Backup")} note={t("تُحفظ الاجتماعات في قاعدة البيانات. نزّل نسخة إضافية للاحتفاظ بها.", "Meetings are kept in the database. Download an extra copy to keep.")}>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => download(`mahdar-${today()}.json`, JSON.stringify(data), "application/json")}><Download size={18} />{t("تنزيل نسخة", "Download copy")}</Button>
-        <Button variant="outline" onClick={() => file.current?.click()}><Upload size={18} />{t("استرجاع نسخة", "Restore copy")}</Button>
+        <Button variant="outline" onClick={() => download(`mahdar-${today()}.json`, JSON.stringify({ people: data.people, meetings: data.meetings }), "application/json")}><Download size={18} />{t("تنزيل نسخة", "Download copy")}</Button>
+        {data.me.isAdmin && <Button variant="outline" onClick={() => file.current?.click()}><Upload size={18} />{t("استرجاع نسخة", "Restore copy")}</Button>}
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { void open(e.target.files?.[0]); e.target.value = ""; }} />
       </div>
       {note && <p role="alert" className="mt-3 text-madder">{note}</p>}

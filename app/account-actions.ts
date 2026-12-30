@@ -76,6 +76,14 @@ export async function deleteMyAccount(): Promise<Outcome> {
   return "ok";
 }
 
+/** Links an account to a participant. "new" makes one from the account, and "" removes the link. */
+export async function linkAccount(id: string, person: string): Promise<Outcome> {
+  const db = await database();
+  if (!db) return "failed";
+  const { error } = await db.rpc("link_account", { account: id, person: person && person !== "new" ? person : null, add_new: person === "new" });
+  return error ? problem(error) : "ok";
+}
+
 export async function setAccount(id: string, approved: boolean, admin: boolean): Promise<Outcome> {
   const db = await database();
   if (!db) return "failed";

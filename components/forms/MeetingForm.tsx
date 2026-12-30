@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { daysUntil, uid } from "@/lib/format";
+import { daysUntil, fmtDate, uid } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
-import { modeLabels, typeLabels } from "@/lib/labels";
-import { conflicts, isBlank, nextRef, openTopics } from "@/lib/meeting";
+import { modeLabels, typeLabels, type Label } from "@/lib/labels";
+import { conflicts, copyMeeting, isBlank, nextRef, openTopics, repeatDates, type Repeat } from "@/lib/meeting";
 import { saveMeeting } from "@/lib/store";
 import type { Data, Meeting, MeetingType, Mode } from "@/lib/types";
 import { PrayerTimes } from "../meeting/PrayerTimes";
@@ -16,14 +16,22 @@ import { AgendaEditor } from "./AgendaEditor";
 import { DocsEditor } from "./DocsEditor";
 import { ParticipantsPicker } from "./ParticipantsPicker";
 
+const repeatLabels: Record<Repeat, Label> = {
+  once: { ar: "مرة واحدة", en: "Once", tone: "indigo" },
+  weekly: { ar: "كل أسبوع", en: "Every week", tone: "indigo" },
+  biweekly: { ar: "كل أسبوعين", en: "Every two weeks", tone: "indigo" },
+  monthly: { ar: "كل شهر", en: "Every month", tone: "indigo" },
+};
 const whenAndWhere = (m: Meeting) => JSON.stringify([m.date, m.time, m.duration, m.mode, m.building, m.room, m.link]);
 
 export function MeetingForm({ data, initial }: { data: Data; initial: Meeting }) {
-  const { t, tv } = useLang();
+  const { t, tv, lang } = useLang();
   const options = useOptions();
   const router = useRouter();
   const [m, setM] = useState(initial);
   const [tried, setTried] = useState(false);
+  const [every, setEvery] = useState<Repeat>("once");
+  const [times, setTimes] = useState(4);
   const set = (patch: Partial<Meeting>) => setM((old) => ({ ...old, ...patch }));
   const isNew = !initial.id;
   const onSite = m.mode !== "online";
@@ -37,13 +45,15 @@ export function MeetingForm({ data, initial }: { data: Data; initial: Meeting })
     building: onSite && isBlank(m.building) && t("اكتب المكان", "Enter the location"),
     room: onSite && isBlank(m.room) && t("اكتب اسم القاعة", "Enter the room"),
     link: m.mode !== "inPerson" && (!m.link || badLink(m.link)) && t("أدخل رابطاً يبدأ بـ https://", "Enter a link starting with https://"),
+    times: isNew && every !== "once" && !(times >= 2 && times <= 24) && t("عدد الاجتماعات بين 2 و24", "Enter 2 to 24 meetings"),
     people: !(["chair", "secretary"] as const).every((r) => m.participants.some((p) => p.role === r)) && t("اختر رئيساً ومقرراً للاجتماع", "Choose a chair and a secretary"),
     agenda: m.agenda.some((a) => isBlank(a.title) || a.minutes < 1) && t("أكمل المحاور", "Complete the agenda"),
     docs: m.docs.some((d) => isBlank(d.title) || badLink(d.link)) && t("أكمل المستندات", "Complete the documents"),
   };
   const show = (k: keyof typeof errors) => tried && errors[k];
   const problems = Object.values(errors).filter(Boolean) as string[];
-  const clashes = m.date && m.time ? conflicts(m, data.meetings) : [];
+  const dates = isNew && m.date && !errors.times ? repeatDates(m.date, every, times) : [m.date];
+  const clashes = m.date && m.time ? dates.flatMap((date) => conflicts({ ...m, date }, data.meetings)) : [];
 
   const save = () => {
     setTried(true);
@@ -53,11 +63,15 @@ export function MeetingForm({ data, initial }: { data: Data; initial: Meeting })
       id: m.id || uid(),
       ref: m.ref || nextRef(data.meetings, m.date),
       rev: !isNew && whenAndWhere(m) !== whenAndWhere(initial) ? m.rev + 1 : m.rev,
-      chairSignature: null,
-      secretarySignature: null,
     };
     saveMeeting(saved);
-    router.push(`/meetings/${saved.id}?tab=${isNew ? "invite" : "prepare"}`);
+    const all = [...data.meetings, saved];
+    for (const date of dates.slice(1)) {
+      const next: Meeting = { ...copyMeeting(saved), id: uid(), date, ref: nextRef(all, date) };
+      all.push(next);
+      saveMeeting(next);
+    }
+    router.push(dates.length > 1 ? "/meetings" : `/meetings/${saved.id}?tab=${isNew ? "invite" : "prepare"}`);
   };
 
   return (
@@ -80,9 +94,21 @@ export function MeetingForm({ data, initial }: { data: Data; initial: Meeting })
           {onSite && <Field label={t("القاعة", "Room")} error={show("room")}><TextBox value={m.room} onChange={(room) => set({ room })} /></Field>}
           {m.mode !== "inPerson" && <Field label={t("رابط الحضور عن بُعد", "Online link")} error={show("link")}><Input type="url" dir="ltr" value={m.link} onChange={(e) => set({ link: e.target.value })} /></Field>}
         </div>
+        {isNew && (
+          <div className="mt-4">
+            <p className="mb-1 text-sm font-semibold">{t("تكرار الاجتماع", "Repeat")}</p>
+            <Choice<Repeat> name={t("تكرار الاجتماع", "Repeat")} value={every} onChange={setEvery} labels={repeatLabels} />
+            {every !== "once" && (
+              <div className="mt-3 grid gap-3 sm:grid-cols-[12rem_1fr]">
+                <Field label={t("عدد الاجتماعات", "Number of meetings")} error={show("times")}><Input type="number" min={2} max={24} value={times || ""} onChange={(e) => setTimes(Math.round(Number(e.target.value)))} /></Field>
+                {dates.length > 1 && m.date && <p className="self-end text-sm text-muted">{t("المواعيد", "Dates")}: {dates.map((x) => fmtDate(x, lang, "short")).join(t("، ", ", "))}</p>}
+              </div>
+            )}
+          </div>
+        )}
         <PrayerTimes meeting={m} />
         {clashes.map((c) => (
-          <p key={c.meeting.id} role="status" className="mt-4 rounded-lg bg-saffron-soft p-3 text-sm text-saffron-ink">
+          <p key={`${c.meeting.id}`} role="status" className="mt-4 rounded-lg bg-saffron-soft p-3 text-sm text-saffron-ink">
             <b>{t("تعارض مع", "Overlaps with")} {tv(c.meeting.title)}.</b>{" "}
             {c.room && t("القاعة محجوزة في الوقت نفسه. ", "The room is booked at that time. ")}
             {c.people.length > 0 && `${t("مشاركون لديهم ارتباط", "Participants already busy")}: ${c.people.map((p) => tv(p.name)).join(t("، ", ", "))}`}
@@ -99,7 +125,7 @@ export function MeetingForm({ data, initial }: { data: Data; initial: Meeting })
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit">{isNew ? t("حفظ والانتقال للدعوات", "Save and go to invitations") : t("حفظ التعديلات", "Save changes")}</Button>
+        <Button type="submit">{isNew ? (dates.length > 1 ? t(`حفظ ${dates.length} اجتماعات`, `Save ${dates.length} meetings`) : t("حفظ والانتقال للدعوات", "Save and go to invitations")) : t("حفظ التعديلات", "Save changes")}</Button>
         <LinkButton variant="outline" href={isNew ? "/meetings" : `/meetings/${initial.id}`}>{t("إلغاء", "Cancel")}</LinkButton>
       </div>
     </form>

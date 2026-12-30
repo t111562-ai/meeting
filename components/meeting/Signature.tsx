@@ -2,6 +2,8 @@
 
 import { useRef, useState, type PointerEvent } from "react";
 import { useLang } from "@/lib/i18n";
+import { viaLabels } from "@/lib/labels";
+import type { Via } from "@/lib/types";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 
@@ -19,7 +21,14 @@ export function SignatureMark({ value, name, className = "h-12 w-28" }: { value:
   );
 }
 
-export function SignatureDialog({ name, onSave, onClose }: { name: string; onSave: (value: string) => void; onClose: () => void }) {
+/** Says how a signature was given, so a record shows who really signed. */
+export function SignedVia({ via }: { via?: Via | null }) {
+  const { t } = useLang();
+  return via && via !== "paper" ? <span className="block text-xs text-muted">{t(viaLabels[via].ar, viaLabels[via].en)}</span> : null;
+}
+
+/** onPaper is given only to organisers, who may record a signature from the printed sheet. */
+export function SignatureDialog({ name, onSave, onPaper, onClose }: { name: string; onSave: (value: string) => void; onPaper?: () => void; onClose: () => void }) {
   const { t } = useLang();
   const [path, setPath] = useState("");
   const drawing = useRef(false);
@@ -44,7 +53,7 @@ export function SignatureDialog({ name, onSave, onClose }: { name: string; onSav
       <div className="mt-4 flex flex-wrap gap-2">
         <Button disabled={path.length < 40} onClick={() => onSave(path)}>{t("حفظ التوقيع", "Save signature")}</Button>
         <Button variant="outline" disabled={!path} onClick={() => setPath("")}>{t("مسح", "Clear")}</Button>
-        <Button variant="quiet" onClick={() => onSave("paper")}>{t("وقّع على الكشف الورقي", "Signed on the paper sheet")}</Button>
+        {onPaper && <Button variant="quiet" onClick={onPaper}>{t("وقّع على الكشف الورقي", "Signed on the paper sheet")}</Button>}
       </div>
     </Dialog>
   );

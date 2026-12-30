@@ -1,6 +1,6 @@
 import { addDays, today } from "./format";
 import { blankMeeting, toParticipant } from "./meeting";
-import type { AgendaItem, Data, Doc, KeyDate, Meeting, Participant, Person, Presence, Proposal, Recommendation, Role, Txt } from "./types";
+import type { AgendaItem, Content, Doc, KeyDate, Meeting, Participant, Person, Presence, Proposal, Recommendation, Role, Txt } from "./types";
 
 /* Every name, address and organisation here is invented. */
 
@@ -45,7 +45,7 @@ const rec = (id: string, text: Txt, ownerId: string, due: string, status: Recomm
 const idea = (id: string, text: Txt, byId: string, state: Proposal["state"]): Proposal => ({ id, text, byId, state });
 const key = (id: string, title: Txt, state: KeyDate["state"], date: string): KeyDate => ({ id, title, state, date });
 
-export function seed(): Data {
+export function seed(): Content {
   const now = today();
   const d = (n: number) => addDays(now, n);
   const mainHall = { building: x("المبنى الرئيسي، الدور الثاني", "Main Building, second floor"), room: x("قاعة اللؤلؤ", "Pearl Room") };

@@ -1,12 +1,13 @@
 "use client";
 
+import { ChartColumn } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { fmtDate } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
 import { dateLabels, priorityLabels, recStatusLabels, type Label } from "@/lib/labels";
 import { isOverdue, openTopics, person } from "@/lib/meeting";
-import { updateMeeting } from "@/lib/store";
+import { setProgress, settleDate } from "@/lib/store";
 import type { Data, KeyDate, Meeting } from "@/lib/types";
 import { WithData } from "../layout/WithData";
 import { Badge } from "../ui/Badge";
@@ -16,7 +17,7 @@ import { Empty, PageTitle } from "../ui/Panel";
 
 type View = "recs" | "topics" | "dates";
 const views: Record<View, Label> = {
-  recs: { ar: "التوصيات", en: "Recommendations", tone: "madder" },
+  recs: { ar: "التوصيات", en: "Recommendations", tone: "brand" },
   topics: { ar: "موضوعات للاستكمال", en: "Topics to continue", tone: "saffron" },
   dates: { ar: "التواريخ", en: "Dates", tone: "palm" },
 };
@@ -41,7 +42,7 @@ function PendingDate({ meeting, item }: { meeting: Meeting; item: KeyDate }) {
   return (
     <div className="flex flex-wrap items-end gap-2">
       <Field label={t("التاريخ بعد الاتفاق", "Agreed date")}><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-      <Button variant="outline" disabled={!date} onClick={() => updateMeeting(meeting.id, (m) => ({ dates: m.dates.map((d) => (d.id === item.id ? { ...d, state: "decided", date } : d)) }))}>{t("تثبيت التاريخ", "Set date")}</Button>
+      <Button variant="outline" disabled={!date} onClick={() => settleDate(meeting.id, item.id, date)}>{t("تثبيت التاريخ", "Set date")}</Button>
     </div>
   );
 }
@@ -49,14 +50,17 @@ function PendingDate({ meeting, item }: { meeting: Meeting; item: KeyDate }) {
 function FollowUp({ data, start }: { data: Data; start: View }) {
   const { t, tv, lang } = useLang();
   const [view, setView] = useState<View>(start);
+  const [mine, setMine] = useState(false);
+  const meId = data.me.personId;
   const archived = data.meetings.filter((m) => m.archivedAt);
-  const recs = archived.flatMap((m) => m.recs.map((r) => ({ m, r }))).sort((a, b) => Number(a.r.status === "done") - Number(b.r.status === "done") || a.r.due.localeCompare(b.r.due));
+  const recs = archived.flatMap((m) => m.recs.filter((r) => !mine || r.ownerId === meId).map((r) => ({ m, r }))).sort((a, b) => Number(a.r.status === "done") - Number(b.r.status === "done") || a.r.due.localeCompare(b.r.due));
   const dates = archived.flatMap((m) => m.dates.map((d) => ({ m, d }))).sort((a, b) => (a.d.date || "9999").localeCompare(b.d.date || "9999"));
   const topics = openTopics(data);
   return (
     <>
-      <PageTitle title={t("المتابعة", "Follow-up")} note={t("ما تقرر في كل الاجتماعات المؤرشفة، في مكان واحد.", "What every archived meeting decided, in one place.")} />
+      <PageTitle title={t("المتابعة", "Follow-up")} note={t("ما تقرر في كل الاجتماعات المؤرشفة، في مكان واحد.", "What every archived meeting decided, in one place.")} action={<LinkButton variant="outline" href="/reports"><ChartColumn size={18} />{t("تقرير الفترة", "Period report")}</LinkButton>} />
       <div className="mb-5"><Choice name={t("عرض", "View")} value={view} onChange={setView} labels={views} /></div>
+      {view === "recs" && meId && <label className="mb-4 flex min-h-11 w-fit items-center gap-2 font-semibold"><input type="checkbox" className="size-5 accent-brand" checked={mine} onChange={(e) => setMine(e.target.checked)} />{t("المسندة لي فقط", "Assigned to me only")}</label>}
       {view === "recs" && (recs.length ? (
         <ul className="grid gap-3">
           {recs.map(({ m, r }) => {
@@ -67,7 +71,7 @@ function FollowUp({ data, start }: { data: Data; start: View }) {
                   {owner && tv(owner.name)}<span>{t("حتى", "Due")} {fmtDate(r.due, lang, "short")}</span>
                   {isOverdue(r) && <Badge label={{ ar: "متأخرة", en: "Overdue", tone: "madder" }} />}{r.priority === "high" && <Badge label={priorityLabels.high} />}
                 </p>
-                <Choice name={t("حالة التنفيذ", "Progress")} value={r.status} labels={recStatusLabels} onChange={(status) => updateMeeting(m.id, (x) => ({ recs: x.recs.map((y) => (y.id === r.id ? { ...y, status } : y)) }))} />
+                {m.canManage || (!!meId && r.ownerId === meId) ? <Choice name={t("حالة التنفيذ", "Progress")} value={r.status} labels={recStatusLabels} onChange={(status) => setProgress(m.id, r.id, status)} /> : <Badge className="justify-self-start" label={recStatusLabels[r.status]} />}
               </Row>
             );
           })}
@@ -88,7 +92,7 @@ function FollowUp({ data, start }: { data: Data; start: View }) {
           {dates.map(({ m, d }) => (
             <Row key={d.id} meeting={m} title={tv(d.title)} tone={d.state === "decided" ? "bg-palm" : "bg-saffron"}>
               <p className="flex flex-wrap items-center gap-2"><Badge label={dateLabels[d.state]} />{d.date && <span>{d.state === "pending" && t("يُحسم قبل ", "Decide by ")}{fmtDate(d.date, lang)}</span>}</p>
-              {d.state === "pending" && <PendingDate meeting={m} item={d} />}
+              {d.state === "pending" && m.canManage && <PendingDate meeting={m} item={d} />}
             </Row>
           ))}
         </ul>

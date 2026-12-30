@@ -6,17 +6,18 @@ import { useState } from "react";
 import { deleteMyAccount, saveProfile, type Outcome } from "@/app/account-actions";
 import { useLang } from "@/lib/i18n";
 import { saveNow } from "@/lib/store";
-import type { Account } from "@/lib/types";
+import type { Account, LinkChoice } from "@/lib/types";
 import { AccountsPanel } from "../account/AccountsPanel";
 import { DetailFields, detailsOk } from "../account/DetailFields";
 import { accountMessages } from "../account/messages";
 import { PasswordPanel } from "../account/PasswordPanel";
 import { SignOutButton } from "../account/SignOutButton";
+import { HistoryPanel } from "../meeting/HistoryPanel";
 import { Button } from "../ui/Button";
 import { Confirm } from "../ui/Dialog";
 import { PageTitle, Panel } from "../ui/Panel";
 
-export function ProfileScreen({ me, accounts }: { me: Account; accounts: Account[] }) {
+export function ProfileScreen({ me, accounts, people }: { me: Account; accounts: Account[]; people: LinkChoice[] }) {
   const { t } = useLang();
   const router = useRouter();
   const [draft, setDraft] = useState<{ name: string; department: string; phone: string } | null>(null);
@@ -75,7 +76,8 @@ export function ProfileScreen({ me, accounts }: { me: Account; accounts: Account
             </dl>
           )}
         </Panel>
-        {me.isAdmin && <AccountsPanel accounts={accounts} meId={me.id} />}
+        {me.isAdmin && <AccountsPanel accounts={accounts} people={people} meId={me.id} />}
+        {me.isAdmin && <HistoryPanel meetingId={null} />}
         <PasswordPanel />
         <Panel title={t("حذف الحساب", "Delete account")} note={t("تُحذف بياناتك ودخولك. تبقى الاجتماعات في السجل.", "Your details and access are removed. Meetings stay on record.")}>
           <Button variant="danger" disabled={busy} onClick={() => setAsking(true)}><Trash2 size={18} />{t("حذف حسابي", "Delete my account")}</Button>

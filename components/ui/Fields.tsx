@@ -47,7 +47,7 @@ export function useOptions() {
 }
 
 const active = {
-  madder: "bg-madder text-white", indigo: "bg-indigo text-white", saffron: "bg-saffron text-ink", palm: "bg-palm text-white", stone: "bg-stone text-white",
+  brand: "bg-brand text-white", madder: "bg-madder text-white", indigo: "bg-indigo text-white", saffron: "bg-saffron text-ink", palm: "bg-palm text-white", stone: "bg-stone text-white",
 };
 /** One choice out of a few, coloured by meaning. */
 export function Choice<T extends string>({ name, value, onChange, labels }: { name: string; value: T | null; onChange: (v: T) => void; labels: Record<T, Label> }) {

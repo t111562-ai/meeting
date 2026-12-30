@@ -6,7 +6,7 @@ type Variant = "primary" | "outline" | "quiet" | "danger";
 const base =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-45";
 const variants: Record<Variant, string> = {
-  primary: "bg-madder text-white hover:bg-madder-deep",
+  primary: "bg-brand text-white hover:bg-brand-deep",
   outline: "border border-field bg-surface text-ink hover:bg-stone-soft",
   quiet: "text-indigo hover:bg-indigo-soft",
   danger: "text-madder hover:bg-madder-soft",

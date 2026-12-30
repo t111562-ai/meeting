@@ -2,32 +2,34 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { setAccount } from "@/app/account-actions";
+import { linkAccount, setAccount, type Outcome } from "@/app/account-actions";
 import { useLang } from "@/lib/i18n";
 import { reload } from "@/lib/store";
-import type { Account } from "@/lib/types";
+import type { Account, LinkChoice } from "@/lib/types";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { Field, Select } from "../ui/Fields";
 import { Panel } from "../ui/Panel";
 
 const waitingLabel = { ar: "بانتظار الموافقة", en: "Waiting", tone: "saffron" } as const;
 const approvedLabel = { ar: "موافق عليه", en: "Approved", tone: "palm" } as const;
-const adminLabel = { ar: "مسؤول", en: "Admin", tone: "madder" } as const;
+const adminLabel = { ar: "مسؤول", en: "Admin", tone: "brand" } as const;
 
 /** Admins approve new accounts here. */
-export function AccountsPanel({ accounts, meId }: { accounts: Account[]; meId: string }) {
+export function AccountsPanel({ accounts, people, meId }: { accounts: Account[]; people: LinkChoice[]; meId: string }) {
   const { t } = useLang();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const change = async (a: Account, approved: boolean, admin: boolean) => {
+  const run = async (work: Promise<Outcome>) => {
     setBusy(true);
-    const r = await setAccount(a.id, approved, admin).catch(() => "failed");
+    const r = await work.catch((): Outcome => "failed");
     setFailed(r !== "ok");
     router.refresh();
     void reload();
     setBusy(false);
   };
+  const change = (a: Account, approved: boolean, admin: boolean) => run(setAccount(a.id, approved, admin));
   const waiting = accounts.filter((a) => !a.isApproved).length;
   return (
     <Panel title={t("حسابات الموقع", "Site accounts")} note={t(`بانتظار موافقتك: ${waiting}`, `Waiting for your approval: ${waiting}`)}>
@@ -40,6 +42,18 @@ export function AccountsPanel({ accounts, meId }: { accounts: Account[]; meId: s
               <p className="break-words text-sm text-muted">{a.department} · <bdi dir="ltr">{a.phone}</bdi></p>
               <p className="break-all text-sm text-muted"><bdi dir="ltr">{a.email}</bdi></p>
             </div>
+            {a.isApproved && (
+              <Field className="md:col-span-2 md:max-w-md" label={t("اسمه في الاجتماعات", "Their name in meetings")}>
+                <Select
+                  value={a.personId} onChange={(v) => void run(linkAccount(a.id, v))}
+                  options={[
+                    { value: "", text: t("غير مربوط", "Not linked") },
+                    ...(a.personId ? [] : [{ value: "new", text: t(`شخص جديد: ${a.name}`, `New person: ${a.name}`) }]),
+                    ...people.filter((p) => !p.taken || p.id === a.personId).map((p) => ({ value: p.id, text: p.email && p.email === a.email ? `${p.name} (${t("نفس البريد", "same email")})` : p.name })),
+                  ]}
+                />
+              </Field>
+            )}
             {a.id !== meId && (
               <div className="flex flex-wrap gap-2">
                 {!a.isApproved && <Button disabled={busy} onClick={() => void change(a, true, false)}>{t("موافقة", "Approve")}</Button>}

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { browserMeetings, importData } from "@/lib/import";
 import { useLang } from "@/lib/i18n";
 import { seed } from "@/lib/seed";
-import type { Data } from "@/lib/types";
+import type { Content, Data } from "@/lib/types";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
 
@@ -13,7 +13,7 @@ export function StartPanel({ data }: { data: Data }) {
   const { t, lang } = useLang();
   const [mine] = useState(browserMeetings);
   const [busy, setBusy] = useState(false);
-  const bring = async (source: Data) => {
+  const bring = async (source: Content) => {
     setBusy(true);
     await importData(source, data, lang);
     setBusy(false);

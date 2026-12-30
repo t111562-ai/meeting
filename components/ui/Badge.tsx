@@ -5,6 +5,7 @@ import type { Label, Tone } from "@/lib/labels";
 import { cx } from "./cx";
 
 const tones: Record<Tone, string> = {
+  brand: "bg-gold-soft text-gold-ink",
   madder: "bg-madder-soft text-madder",
   indigo: "bg-indigo-soft text-indigo",
   saffron: "bg-saffron-soft text-saffron-ink",

@@ -13,6 +13,8 @@ export type Outcome = "done" | "continue" | "skipped";
 export type RecStatus = "open" | "progress" | "done";
 export type Priority = "high" | "normal";
 export type ProposalState = "study" | "accepted" | "declined";
+/** Signed from the person's own account, on the organiser's device, or on paper. */
+export type Via = "account" | "device" | "paper";
 export type DateState = "decided" | "pending";
 
 export interface Person {
@@ -21,6 +23,8 @@ export interface Person {
   title: Txt;
   dept: Txt;
   email: string;
+  /** Linked to an account, so only that account may sign for this person. */
+  hasAccount?: boolean;
 }
 
 export interface Notice {
@@ -39,6 +43,7 @@ export interface Participant extends Person {
   arrivedAt: string;
   /** SVG path data, "paper" when signed on the printed sheet, or null. */
   signature: string | null;
+  signedVia?: Via | null;
 }
 
 export interface AgendaItem {
@@ -58,6 +63,7 @@ export interface Doc {
   required: boolean;
   ready: boolean;
   link: string;
+  file?: { name: string; size: number } | null;
 }
 
 export interface Recommendation {
@@ -86,6 +92,9 @@ export interface KeyDate {
 
 export interface Meeting {
   id: string;
+  /** Goes up with every save, so two people cannot overwrite each other. Zero means not saved yet. */
+  version: number;
+  canManage: boolean;
   ref: string;
   rev: number;
   title: Txt;
@@ -108,12 +117,23 @@ export interface Meeting {
   nextDate: string;
   chairSignature: string | null;
   secretarySignature: string | null;
+  chairSignedVia?: Via | null;
+  secretarySignedVia?: Via | null;
   archivedAt: string | null;
 }
 
-export interface Data {
+/** What a backup file holds. */
+export interface Content {
   meetings: Meeting[];
   people: Person[];
+}
+/** The signed-in person: the participant they are linked to, if any. */
+export interface Me {
+  personId: string;
+  isAdmin: boolean;
+}
+export interface Data extends Content {
+  me: Me;
 }
 
 export interface Account {
@@ -124,4 +144,23 @@ export interface Account {
   email: string;
   isAdmin: boolean;
   isApproved: boolean;
+  personId: string;
+}
+
+export interface LinkChoice {
+  id: string;
+  name: string;
+  email: string;
+  taken: boolean;
+}
+
+export interface HistoryEntry {
+  id: number;
+  meeting_id: string;
+  meeting_ref: string;
+  at: string;
+  actor_name: string;
+  action: "created" | "edited" | "notified" | "replied" | "attendance" | "signed" | "approved" | "archived" | "reopened" | "deleted" | "document" | "followup" | "restored";
+  sections: string[];
+  detail: string | null;
 }
