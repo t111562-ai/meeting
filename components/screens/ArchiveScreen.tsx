@@ -27,14 +27,14 @@ function Archive({ data }: { data: Data }) {
   return (
     <>
       <PageTitle title={t("الأرشيف", "Archive")} note={t("كل اجتماع معتمد، بحضوره وتوقيعاته ومحضره.", "Every approved meeting with its attendance, signatures and minutes.")} />
-      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-[1fr_10rem_12rem]">
+      <div className="mb-6 grid grid-cols-2 gap-3 rounded-2xl bg-surface p-4 shadow-card md:grid-cols-[1fr_10rem_12rem]">
         <Field className="col-span-2 md:col-span-1" label={t("بحث", "Search")}><Input type="search" dir="auto" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("عنوان أو اسم أو توصية أو رقم", "Title, name, recommendation or number")} /></Field>
         <Field label={t("السنة", "Year")}><Select value={year} onChange={setYear} options={[every, ...[...new Set(all.map((m) => m.date.slice(0, 4)))].map((y) => ({ value: y, text: y }))]} /></Field>
         <Field label={t("النوع", "Type")}><Select value={type} onChange={setType} options={[every, ...options(typeLabels)]} /></Field>
       </div>
       <p role="status" className="mb-3 text-sm text-muted">{t(`النتائج: ${found.length}`, `Results: ${found.length}`)}</p>
       {!found.length && <Empty>{all.length ? t("لا توجد نتائج. جرّب كلمة أخرى أو غيّر السنة والنوع.", "No results. Try another word, year or type.") : t("تظهر الاجتماعات هنا بعد اعتماد محاضرها.", "Meetings appear here once their minutes are approved.")}</Empty>}
-      <ul className="grid gap-4 md:grid-cols-2">{found.map((m) => <li key={m.id} className="min-w-0"><MeetingCard meeting={m} /></li>)}</ul>
+      <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{found.map((m) => <li key={m.id} className="min-w-0"><MeetingCard meeting={m} /></li>)}</ul>
       <Backup data={data} />
     </>
   );

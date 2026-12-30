@@ -96,7 +96,7 @@ export function InviteTab({ meeting: m }: { meeting: Meeting }) {
           <Choice name={t("نوع الإشعار", "Notice type")} value={kind} onChange={setKind} labels={noticeLabels} />
           <Choice name={t("لغة الإشعار", "Notice language")} value={msgLang} onChange={setMsgLang} labels={langLabels} />
         </div>
-        <div dir={msgLang === "ar" ? "rtl" : "ltr"} lang={msgLang} className="my-4 max-h-96 overflow-y-auto rounded-lg border-s-4 border-saffron bg-ground p-4" tabIndex={0} aria-label={t("معاينة الإشعار", "Notice preview")}>
+        <div dir={msgLang === "ar" ? "rtl" : "ltr"} lang={msgLang} className="my-4 max-h-96 overflow-y-auto rounded-xl bg-ground p-4" tabIndex={0} aria-label={t("معاينة الإشعار", "Notice preview")}>
           <b>{noticeSubject(m, kind, msgLang)}</b>
           <p className="mt-2 whitespace-pre-line break-words text-sm">{body}</p>
         </div>

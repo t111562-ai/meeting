@@ -13,7 +13,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     if (el && !el.open) el.showModal();
   }, []);
   return (
-    <dialog ref={ref} onClose={onClose} aria-label={title} className="no-print m-auto w-[min(36rem,calc(100vw-2rem))] rounded-xl bg-surface p-4 text-ink sm:p-6">
+    <dialog ref={ref} onClose={onClose} aria-label={title} className="no-print m-auto w-[min(36rem,calc(100vw-2rem))] rounded-2xl bg-surface shadow-lift p-4 text-ink sm:p-6">
       <header className="mb-3 flex items-center justify-between gap-3">
         <h2 className="font-display text-xl font-semibold">{title}</h2>
         <IconButton label={t("إغلاق", "Close")} onClick={() => ref.current?.close()}><X size={20} /></IconButton>

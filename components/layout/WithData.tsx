@@ -5,6 +5,7 @@ import { useLang } from "@/lib/i18n";
 import { reload, useData, useStatus } from "@/lib/store";
 import type { Data } from "@/lib/types";
 import { Button } from "../ui/Button";
+import { Skeleton } from "../ui/Skeleton";
 import { PageTitle } from "../ui/Panel";
 import { SignOutButton } from "../account/SignOutButton";
 
@@ -14,7 +15,7 @@ export function WithData({ children }: { children: (data: Data) => ReactNode }) 
   const { loadProblem } = useStatus();
   const { t } = useLang();
   if (data) return children(data);
-  if (!loadProblem || loadProblem === "signedOut") return <p role="status" className="py-20 text-center text-muted">{t("جارٍ التحميل…", "Loading…")}</p>;
+  if (!loadProblem || loadProblem === "signedOut") return <Skeleton />;
   const texts = {
     setup: {
       title: t("بقيت خطوة لربط قاعدة البيانات", "One step left to connect the database"),

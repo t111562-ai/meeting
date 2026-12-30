@@ -10,6 +10,8 @@ export const problemText: Record<Problem, { ar: string; en: string }> = {
   locked: { ar: "المحضر معتمد ومقفل. أعد فتحه قبل التعديل.", en: "These minutes are approved and locked. Reopen them before editing." },
   denied: { ar: "هذا الإجراء لمن يدير الاجتماع فقط.", en: "Only those who run the meeting can do this." },
   ownSignature: { ar: "لهذا الشخص حساب، ويوقّع من حسابه فقط.", en: "This person has an account and signs only from it." },
+  ownVote: { ar: "صوّت هذا العضو من حسابه، ولا يغيّره غيره.", en: "This member voted from their account, and only they can change it." },
+  noQuorum: { ar: "لم يكتمل النصاب، فلم يُسجل الصوت.", en: "There is no quorum, so the vote was not recorded." },
   invalid: { ar: "لم يُقبل الطلب. راجع البيانات ثم حاول.", en: "This was not accepted. Check the details, then try again." },
   missing: { ar: "لم يعد هذا العنصر موجوداً.", en: "This no longer exists." },
   incomplete: { ar: "المحضر غير مكتمل، فلم يُؤرشف.", en: "The minutes are not complete, so they were not archived." },

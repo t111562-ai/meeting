@@ -8,6 +8,8 @@ import { useLang } from "@/lib/i18n";
 import { agendaMinutes, noticeState, person, thread } from "@/lib/meeting";
 import { removeMeeting, setDocReady, useData } from "@/lib/store";
 import type { Meeting } from "@/lib/types";
+import { AgendaBar } from "../ui/AgendaBar";
+import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 import { Button, LinkButton } from "../ui/Button";
 import { Confirm } from "../ui/Dialog";
@@ -17,6 +19,8 @@ import { DocFile } from "./DocFile";
 import { HistoryPanel } from "./HistoryPanel";
 import { MeetingFacts } from "./MeetingFacts";
 import { PrayerTimes } from "./PrayerTimes";
+import { PrivacyButton } from "./Privacy";
+import { roleLabels, rsvpLabels } from "@/lib/labels";
 
 export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
   const { t, tv, lang } = useLang();
@@ -40,13 +44,14 @@ export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
         </Panel>
         <Panel title={t("محاور الاجتماع", "Agenda")} note={t(`المجموع ${fmtDuration(total, lang)}`, `Total ${fmtDuration(total, lang)}`)}>
           {m.agenda.length === 0 && <Empty action={canManage && <LinkButton variant="outline" href={`/meetings/${m.id}/edit`}>{t("إضافة محاور", "Add topics")}</LinkButton>}>{t("لم تُضف محاور بعد.", "No topics yet.")}</Empty>}
+          <AgendaBar agenda={m.agenda} className="mb-4 h-2.5" />
           <ol className="grid gap-2">
             {m.agenda.map((a, i) => {
               const who = person(m, a.presenterId);
               return (
-                <li key={a.id} className="flex overflow-hidden rounded-lg bg-ground">
-                  <span aria-hidden className={cx("w-3 shrink-0", thread(i))} />
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1 p-3">
+                <li key={a.id} className="flex items-center gap-3 rounded-xl bg-ground p-3">
+                  <span aria-hidden className={cx("size-3 shrink-0 rounded-full", thread(i))} />
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1">
                     <div className="min-w-0"><b>{i + 1}. {tv(a.title)}</b>{who && <span className="block text-sm text-muted">{tv(who.name)}</span>}</div>
                     <div className="flex items-center gap-2 text-sm">
                       {a.carriedFrom && <Badge label={{ ar: "مُرحّل من اجتماع سابق", en: "From an earlier meeting", tone: "saffron" }} />}
@@ -57,6 +62,17 @@ export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
               );
             })}
           </ol>
+        </Panel>
+        <Panel title={t("المشاركون", "Participants")} note={t(`العدد ${m.participants.length}`, `${m.participants.length} people`)}>
+          <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+            {m.participants.map((p) => (
+              <li key={p.id} className="flex min-w-0 items-center gap-3">
+                <Avatar name={tv(p.name)} />
+                <div className="min-w-0 flex-1"><b className="block break-words leading-snug">{tv(p.name)}</b><span className="block text-sm text-muted">{t(roleLabels[p.role].ar, roleLabels[p.role].en)}</span></div>
+                <Badge label={rsvpLabels[p.rsvp]} />
+              </li>
+            ))}
+          </ul>
         </Panel>
       </div>
       <div className="grid gap-5">
@@ -100,6 +116,7 @@ export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
         {canManage && <HistoryPanel meetingId={m.id} />}
         <div className="flex flex-wrap gap-2">
           <LinkButton variant="outline" href={`/meetings/new?copy=${m.id}`}><Copy size={16} />{t("نسخ لاجتماع جديد", "Copy to a new meeting")}</LinkButton>
+          {canManage && <PrivacyButton meeting={m} />}
           {canManage && <Button variant="danger" onClick={() => setAsking(true)}><Trash2 size={16} />{t("حذف الاجتماع", "Delete meeting")}</Button>}
         </div>
       </div>

@@ -14,7 +14,7 @@ export function PrayerTimes({ meeting: m }: { meeting: Pick<Meeting, "date" | "t
   const inside = prayers.filter((p) => during(p.at, m.time, m.duration));
   return (
     <div className="mt-5 border-t border-line pt-4">
-      <h3 className="text-sm font-semibold text-palm">{t("مواقيت الصلاة في الكويت يوم الاجتماع", "Prayer times in Kuwait on the meeting day")}</h3>
+      <h3 className="text-sm font-semibold text-accent">{t("مواقيت الصلاة في الكويت يوم الاجتماع", "Prayer times in Kuwait on the meeting day")}</h3>
       {times === undefined && <p role="status" className="text-sm text-muted">{t("جارٍ جلب المواقيت…", "Getting prayer times…")}</p>}
       {times === null && <p role="status" className="text-sm text-muted">{t("تعذّر جلب المواقيت. تحقق من الإنترنت ثم حدّث الصفحة.", "Prayer times could not be loaded. Check your connection, then refresh.")}</p>}
       {prayers.length > 0 && (

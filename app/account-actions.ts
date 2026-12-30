@@ -1,10 +1,11 @@
 "use server";
 
+import { cookies, headers } from "next/headers";
 import { myAccount } from "@/lib/account";
 import { cleanPhone, MIN_PASSWORD, validEmail, validPhone, validText } from "@/lib/account-rules";
-import { database } from "@/lib/supabase";
+import { cookieOptions, database } from "@/lib/supabase";
 
-export type AccountProblem = "setup" | "invalid" | "wrong" | "taken" | "weak" | "confirm" | "busy" | "lastAdmin" | "failed";
+export type AccountProblem = "setup" | "invalid" | "wrong" | "taken" | "weak" | "confirm" | "busy" | "lastAdmin" | "noMail" | "expired" | "failed";
 export type Outcome = AccountProblem | "ok";
 
 interface Details { name: string; department: string; phone: string }
@@ -20,6 +21,7 @@ function problem(error: { code?: string; status?: number; message: string }): Ac
   if (error.code === "weak_password" || error.code === "same_password") return "weak";
   if (error.code === "email_not_confirmed") return "confirm";
   if (error.code === "email_address_invalid" || error.code === "validation_failed") return "invalid";
+  if (error.code === "email_address_not_authorized") return "noMail";
   if (error.status === 429) return "busy";
   console.error("Account:", error.code, error.message);
   return "failed";
@@ -65,6 +67,35 @@ export async function changePassword(current: string, next: string): Promise<Out
   if (check.error) return problem(check.error);
   const { error } = await db.auth.updateUser({ password: next });
   return error ? problem(error) : "ok";
+}
+
+/* Forgotten password: the email link brings a code, which is used up only when the new password is sent. */
+
+const RESET = "reset-open";
+export async function requestReset(email: string): Promise<Outcome> {
+  const db = await database();
+  if (!db) return "setup";
+  if (!validEmail(text(email).trim())) return "invalid";
+  const origin = (await headers()).get("origin") ?? "";
+  const { error } = await db.auth.resetPasswordForEmail(text(email).trim(), { redirectTo: `${origin}/reset` });
+  return error ? problem(error) : "ok";
+}
+export async function finishReset(code: string, password: string): Promise<Outcome> {
+  const db = await database();
+  if (!db) return "setup";
+  if (text(password).length < MIN_PASSWORD) return "weak";
+  const store = await cookies();
+  // A code works once. If the password was then refused, the person may try another without a new email.
+  if (!text(code) || store.get(RESET)?.value !== code) {
+    const { error } = await db.auth.exchangeCodeForSession(text(code) || "none");
+    if (error) return error.status === 429 ? "busy" : "expired";
+    store.set(RESET, code, { ...cookieOptions, maxAge: 600 });
+  }
+  const { error } = await db.auth.updateUser({ password });
+  if (error) return problem(error);
+  store.delete(RESET);
+  await db.auth.signOut({ scope: "others" });
+  return "ok";
 }
 
 export async function deleteMyAccount(): Promise<Outcome> {

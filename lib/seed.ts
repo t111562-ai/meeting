@@ -1,6 +1,6 @@
 import { addDays, today } from "./format";
 import { blankMeeting, toParticipant } from "./meeting";
-import type { AgendaItem, Content, Doc, KeyDate, Meeting, Participant, Person, Presence, Proposal, Recommendation, Role, Txt } from "./types";
+import type { AgendaItem, Ballot, Content, Doc, KeyDate, Meeting, Participant, Person, Presence, Proposal, Recommendation, Role, Txt } from "./types";
 
 /* Every name, address and organisation here is invented. */
 
@@ -42,7 +42,9 @@ const doc = (id: string, title: Txt, ownerId: string, ready: boolean, required =
 const rec = (id: string, text: Txt, ownerId: string, due: string, status: Recommendation["status"], priority: Recommendation["priority"] = "normal"): Recommendation => ({
   id, text, ownerId, due, status, priority,
 });
-const idea = (id: string, text: Txt, byId: string, state: Proposal["state"]): Proposal => ({ id, text, byId, state });
+const idea = (id: string, text: Txt, byId: string, state: Proposal["state"], votes: [string, Ballot][] = []): Proposal => ({
+  id, text, byId, state, voting: votes.length > 0, votes: votes.map(([personId, choice]) => ({ personId, choice, via: "organiser" })),
+});
 const key = (id: string, title: Txt, state: KeyDate["state"], date: string): KeyDate => ({ id, title, state, date });
 
 export function seed(): Content {
@@ -97,7 +99,7 @@ export function seed(): Content {
         rec("dr2", x("إعداد مسودة صلاحيات الاطلاع على البيانات", "Draft the data access rights"), "p5", d(2), "progress"),
         rec("dr3", x("مراجعة بنود الميزانية المبدئية", "Review the initial budget lines"), "p4", d(-5), "done"),
       ],
-      proposals: [idea("dp1", x("تشكيل فريق دعم للموظفين أثناء التحول", "Form a staff support team during the change"), "p2", "accepted")],
+      proposals: [idea("dp1", x("تشكيل فريق دعم للموظفين أثناء التحول", "Form a staff support team during the change"), "p2", "accepted", [["p1", "for"], ["p3", "for"], ["p2", "for"], ["p5", "abstain"], ["p4", "against"]])],
       dates: [key("dd1", x("إطلاق أول ثلاث خدمات", "Launch of the first three services"), "decided", d(30)), key("dd2", x("تدريب الموظفين", "Staff training"), "pending", d(10))],
       nextDate: d(3), chairSignature: scribble(1), secretarySignature: scribble(3), archivedAt: stamp(-20),
     },

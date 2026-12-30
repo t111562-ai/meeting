@@ -3,20 +3,20 @@
 import { myAccount } from "@/lib/account";
 import { fromMeeting, fromPerson, toData } from "@/lib/db-map";
 import { database } from "@/lib/supabase";
-import type { Channel, Data, HistoryEntry, Meeting, NoticeKind, Person, Presence, RecStatus, Rsvp } from "@/lib/types";
+import type { Ballot, Channel, Data, HistoryEntry, Meeting, NoticeKind, Person, Presence, RecStatus, Rsvp } from "@/lib/types";
 
 /* The database checks every request itself; these actions only pass it on as the signed-in person. */
 
 export type Problem =
   | "setup" | "signedOut" | "waiting" | "failed"
-  | "stale" | "locked" | "denied" | "ownSignature" | "invalid" | "missing" | "incomplete";
+  | "stale" | "locked" | "denied" | "ownSignature" | "ownVote" | "noQuorum" | "invalid" | "missing" | "incomplete";
 export type Result<T = null> = { ok: true; value: T } | { ok: false; problem: Problem };
 
 type Database = NonNullable<Awaited<ReturnType<typeof database>>>;
 type Reply = PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
 
 const refusals: Record<string, Problem> = {
-  stale: "stale", locked: "locked", not_allowed: "denied", own_signature: "ownSignature", invalid: "invalid", missing: "missing", incomplete: "incomplete",
+  stale: "stale", locked: "locked", not_allowed: "denied", own_signature: "ownSignature", own_vote: "ownVote", no_quorum: "noQuorum", invalid: "invalid", missing: "missing", incomplete: "incomplete",
 };
 
 async function run(work: (db: Database) => Reply): Promise<Result<unknown>> {
@@ -81,9 +81,15 @@ export type Change =
   | { name: "set_progress"; args: { recommendation: string; state: RecStatus } }
   | { name: "settle_date"; args: { item: string; day: string } }
   | { name: "archive_meeting" | "delete_meeting"; args: { meeting: string } }
+  | { name: "set_privacy"; args: { meeting: string; hidden: boolean } }
+  | { name: "cast_vote"; args: { decision: string; person: string; answer: Ballot } }
+  | { name: "add_comment"; args: { item: string; meeting: string; topic: string | null; words: string } }
+  | { name: "answer_comment"; args: { item: string; verdict: "accepted" | "declined"; words: string } }
+  | { name: "remove_comment"; args: { item: string } }
   | { name: "reopen_meeting"; args: { meeting: string; reason: string } };
 const known = new Set<Change["name"]>([
-  "set_reply", "log_notice", "set_attendance", "sign_attendance", "sign_minutes", "set_document_ready", "set_progress", "settle_date", "archive_meeting", "delete_meeting", "reopen_meeting",
+  "set_reply", "log_notice", "set_attendance", "sign_attendance", "sign_minutes", "set_document_ready", "set_progress", "settle_date", "archive_meeting", "delete_meeting", "reopen_meeting", "set_privacy",
+  "cast_vote", "add_comment", "answer_comment", "remove_comment",
 ]);
 
 export async function applyChange(change: Change): Promise<Result<unknown>> {

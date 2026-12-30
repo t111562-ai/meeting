@@ -15,6 +15,10 @@ export type Priority = "high" | "normal";
 export type ProposalState = "study" | "accepted" | "declined";
 /** Signed from the person's own account, on the organiser's device, or on paper. */
 export type Via = "account" | "device" | "paper";
+/** Share of the members, guests aside, who must be present for decisions to count. */
+export type Quorum = "majority" | "two_thirds" | "none";
+export type Ballot = "for" | "against" | "abstain";
+export type CommentState = "open" | "accepted" | "declined";
 export type DateState = "decided" | "pending";
 
 export interface Person {
@@ -66,7 +70,31 @@ export interface Doc {
   file?: { name: string; size: number } | null;
 }
 
-export interface Recommendation {
+export interface Vote {
+  personId: string;
+  choice: Ballot;
+  /** Cast from the person's own account, or recorded by the organiser. */
+  via: "account" | "organiser";
+}
+export interface Votable {
+  voting?: boolean;
+  votes?: Vote[];
+}
+
+/** A member's remark on the draft minutes. */
+export interface Comment {
+  id: string;
+  /** The topic it is about, or empty for the minutes as a whole. */
+  topicId: string;
+  author: string;
+  isMine: boolean;
+  body: Txt;
+  state: CommentState;
+  reply: Txt;
+  at: string;
+}
+
+export interface Recommendation extends Votable {
   id: string;
   text: Txt;
   ownerId: string;
@@ -75,7 +103,7 @@ export interface Recommendation {
   status: RecStatus;
 }
 
-export interface Proposal {
+export interface Proposal extends Votable {
   id: string;
   text: Txt;
   byId: string;
@@ -98,11 +126,14 @@ export interface Meeting {
   ref: string;
   rev: number;
   title: Txt;
+  /** Seen only by its creator and its participants. */
+  isPrivate: boolean;
   type: MeetingType;
   purpose: Txt;
   date: string;
   time: string;
   duration: number;
+  quorum: Quorum;
   mode: Mode;
   building: Txt;
   room: Txt;
@@ -113,6 +144,7 @@ export interface Meeting {
   recs: Recommendation[];
   proposals: Proposal[];
   dates: KeyDate[];
+  comments?: Comment[];
   notes: Txt;
   nextDate: string;
   chairSignature: string | null;
@@ -132,7 +164,16 @@ export interface Me {
   personId: string;
   isAdmin: boolean;
 }
+/** A room taken by a private meeting this person cannot see. */
+export interface Booking {
+  date: string;
+  time: string;
+  duration: number;
+  building: string;
+  room: string;
+}
 export interface Data extends Content {
+  bookings: Booking[];
   me: Me;
 }
 
@@ -160,7 +201,7 @@ export interface HistoryEntry {
   meeting_ref: string;
   at: string;
   actor_name: string;
-  action: "created" | "edited" | "notified" | "replied" | "attendance" | "signed" | "approved" | "archived" | "reopened" | "deleted" | "document" | "followup" | "restored";
+  action: "created" | "edited" | "notified" | "replied" | "attendance" | "signed" | "approved" | "archived" | "reopened" | "deleted" | "document" | "followup" | "restored" | "hidden" | "shown" | "voted" | "comment";
   sections: string[];
   detail: string | null;
 }

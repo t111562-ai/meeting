@@ -1,5 +1,5 @@
 import type {
-  Channel, DateState, HistoryEntry, MeetingType, Mode, NoticeKind, Outcome, Presence, Priority, ProposalState, RecStatus, Role, Rsvp, Via,
+  Ballot, Channel, CommentState, DateState, HistoryEntry, MeetingType, Mode, NoticeKind, Outcome, Presence, Priority, ProposalState, Quorum, RecStatus, Role, Rsvp, Via,
 } from "./types";
 
 export type Tone = "brand" | "madder" | "indigo" | "saffron" | "palm" | "stone";
@@ -53,6 +53,21 @@ export const proposalLabels: Record<ProposalState, Label> = {
   accepted: l("مقبول", "Accepted", "palm"),
   declined: l("غير معتمد", "Declined"),
 };
+export const quorumLabels: Record<Quorum, Label> = {
+  majority: l("أكثر من النصف", "More than half", "indigo"),
+  two_thirds: l("الثلثان", "Two thirds", "indigo"),
+  none: l("بدون نصاب", "No quorum", "indigo"),
+};
+export const ballotLabels: Record<Ballot, Label> = {
+  for: l("موافق", "For", "palm"),
+  against: l("معترض", "Against", "madder"),
+  abstain: l("متحفظ", "Abstained", "saffron"),
+};
+export const commentLabels: Record<CommentState, Label> = {
+  open: l("بانتظار الرد", "Waiting for an answer", "saffron"),
+  accepted: l("أُخذ بها", "Accepted", "palm"),
+  declined: l("لم يؤخذ بها", "Not accepted"),
+};
 export const dateLabels: Record<DateState, Label> = {
   decided: l("تاريخ مقرر", "Decided", "palm"),
   pending: l("سيُقرر لاحقاً", "To be decided", "saffron"),
@@ -86,6 +101,10 @@ export const actionLabels: Record<HistoryEntry["action"], Label> = {
   deleted: l("حذف الاجتماع", "Deleted the meeting", "madder"),
   document: l("عدّل مستنداً", "Changed a document"),
   followup: l("حدّث المتابعة", "Updated the follow-up", "indigo"),
+  hidden: l("جعل الاجتماع سرياً", "Made the meeting private", "madder"),
+  shown: l("ألغى سرية الاجتماع", "Made the meeting open"),
+  voted: l("سجّل صوتاً", "Recorded a vote", "indigo"),
+  comment: l("ملاحظة على المحضر", "Comment on the minutes", "saffron"),
   restored: l("استرجع من نسخة", "Restored from a copy", "saffron"),
 };
 export const sectionLabels: Record<string, Label> = {

@@ -1,10 +1,13 @@
+import { Packer } from "docx";
+import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { accountMessages } from "@/components/account/messages";
 import { cleanPhone, validPhone } from "@/lib/account-rules";
 import { fromMeeting, toData } from "@/lib/db-map";
-import { addDays, endTime, fmtDuration, today } from "@/lib/format";
+import { addDays, endTime, fmtDuration, monthDays, today } from "@/lib/format";
+import { minutesDocument } from "@/lib/word";
 import { isData } from "@/lib/import";
-import { closingGaps, conflicts, copyMeeting, followUpMeeting, nextRef, openTopics, repeatDates } from "@/lib/meeting";
+import { closingGaps, conflicts, copyMeeting, followUpMeeting, hiddenClash, nextRef, openTopics, quorum, repeatDates, tally } from "@/lib/meeting";
 import { calendarFile, mailLink, noticeBody } from "@/lib/message";
 import { problemText } from "@/lib/problems";
 import { report } from "@/lib/report";
@@ -59,6 +62,21 @@ describe("meetings", () => {
   });
 });
 
+describe("hidden bookings", () => {
+  it("warn only about the same room at the same time", () => {
+    const m = { ...by("board") };
+    const b = { date: m.date, time: m.time, duration: 30, building: "المبنى الرئيسي، الدور الخامس", room: "قاعة المجلس" };
+    expect(hiddenClash(m, [b])).toBe(true);
+    expect(hiddenClash({ ...m, mode: "online" }, [b])).toBe(false);
+    expect(hiddenClash(m, [{ ...b, room: "x" }])).toBe(false);
+    expect(hiddenClash(m, [{ ...b, date: addDays(m.date, 1) }])).toBe(false);
+  });
+  it("copies stay private", () => {
+    const secret = { ...by("digital-1"), isPrivate: true };
+    expect([copyMeeting(secret).isPrivate, followUpMeeting(secret, sample).isPrivate]).toEqual([true, true]);
+  });
+});
+
 describe("report", () => {
   it("counts a period", () => {
     const r = report(sample, addDays(today(), -60), today());
@@ -102,5 +120,43 @@ describe("text and numbers", () => {
   it("recognises a backup file", () => {
     expect(isData(JSON.parse(JSON.stringify(sample)))).toBe(true);
     for (const bad of [null, {}, [], { meetings: [{}], people: [] }]) expect(isData(bad)).toBe(false);
+  });
+});
+
+describe("quorum and votes", () => {
+  const m = by("digital-1");
+  it("needs more than half, or two thirds, of the members", () => {
+    expect(quorum(m)).toEqual({ members: 6, here: 5, need: 4, met: true });
+    const some = (n: number, rule: "majority" | "two_thirds") => quorum({ ...m, quorum: rule, participants: m.participants.map((p, i) => ({ ...p, presence: i < n ? "present" as const : "absent" as const })) }).met;
+    expect([some(3, "majority"), some(4, "majority"), some(3, "two_thirds"), some(4, "two_thirds")]).toEqual([false, true, false, true]);
+    expect(quorum({ ...m, quorum: "none", participants: [] }).met).toBe(true);
+  });
+  it("counts votes and names who is missing", () => {
+    const r = tally(m, m.proposals[0]);
+    expect([r.for.length, r.against.length, r.abstain.length, r.missing.length]).toEqual([3, 1, 1, 0]);
+    const open = { ...m, proposals: [{ ...m.proposals[0], votes: m.proposals[0].votes!.slice(1) }] };
+    expect(closingGaps(open).map((g) => g.tab)).toEqual(["minutes"]);
+    expect(closingGaps({ ...m, participants: m.participants.map((p, i) => (i > 2 ? { ...p, presence: "absent" as const, signature: null } : p)) }).map((g) => g.tab)).toEqual(["attendance"]);
+  });
+  it("starts a copy without votes", () => expect(copyMeeting(m).proposals).toEqual([]));
+});
+
+describe("month view", () => {
+  it("covers whole weeks from Sunday", () => {
+    const days = monthDays("2027-02");
+    expect([days.length, days[0], days.at(-1)]).toEqual([35, "2027-01-31", "2027-03-06"]);
+    expect(monthDays("2026-02")).toHaveLength(28);
+  });
+});
+
+describe("Word file", () => {
+  it.each(["ar", "en"] as const)("holds the minutes, votes and signatures in %s", async (lang) => {
+    const png = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+    const zip = unzipSync(new Uint8Array(await Packer.toBuffer(await minutesDocument(by("digital-1"), lang, { logo: png, signature: async () => png }))));
+    const xml = strFromU8(zip["word/document.xml"]);
+    expect(xml).toContain(lang === "ar" ? "سياسة حفظ البيانات" : "Data retention policy");
+    expect(xml).toContain(lang === "ar" ? "متحفظ 1" : "Abstained 1");
+    expect(xml.includes("<w:bidiVisual/>")).toBe(lang === "ar");
+    expect((xml.match(/<w:drawing>/g) ?? []).length).toBe(8);
   });
 });

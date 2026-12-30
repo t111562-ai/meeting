@@ -1,12 +1,12 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ground: #f1f2f5;
+  --color-ground: #f3f4f5;
   --color-surface: #ffffff;
-  --color-ink: #211a1d;
-  --color-muted: #665c61;
-  --color-line: #dad8dd;
-  --color-field: #8f868b;
+  --color-ink: #1f2327;
+  --color-muted: #5a6168;
+  --color-line: #e1e3e6;
+  --color-field: #868c93;
 
   /* The commission's grey and gold, darkened where text needs contrast. */
   --color-brand: #4d5359;
@@ -14,6 +14,21 @@
   --color-gold: #c6a16d;
   --color-gold-ink: #7a5516;
   --color-gold-soft: #f7efe1;
+
+  /* Icons and links. A dark area gives them lighter values. */
+  --color-accent: #7a5516;
+  --color-link: #28477a;
+
+  /* One colour per agenda topic, readable as a bar on white and on dark. */
+  --color-t1: #c6a16d;
+  --color-t2: #8a9199;
+  --color-t3: #5f83b5;
+  --color-t4: #5a9a7b;
+  --color-t5: #c2714f;
+  --color-t6: #8d79a8;
+
+  --shadow-card: 0 1px 2px rgb(31 35 39 / 0.06), 0 6px 20px -10px rgb(31 35 39 / 0.14);
+  --shadow-lift: 0 2px 4px rgb(31 35 39 / 0.08), 0 14px 32px -12px rgb(31 35 39 / 0.26);
 
   /* Red means late, absent or refused, and nothing else. */
   --color-madder: #8c1c35;
@@ -25,7 +40,6 @@
   --color-saffron-soft: #fcf0d8;
   --color-palm: #2a6b4c;
   --color-palm-soft: #e1f0e8;
-  --color-clay: #bd4a28;
   --color-stone: #5b5560;
   --color-stone-soft: #eae9ed;
 }
@@ -50,14 +64,18 @@
   ::selection { background: var(--color-gold); color: var(--color-ink); }
 }
 
-/* Woven motifs. White shapes laid over a coloured thread. */
-.motif { background-repeat: repeat; background-position: center; background-size: auto 100%; }
-.motif-0 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M12 2 22 12 12 22 2 12Zm0 5.500L7.500 12l4.500 4.500L16.500 12Z'/%3E%3C/svg%3E"); }
-.motif-1 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M0 22 12 4l12 18h-6l-6-9-6 9Z'/%3E%3C/svg%3E"); }
-.motif-2 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M3 3h18l-9 9 9 9H3l9-9Z'/%3E%3C/svg%3E"); }
-.motif-3 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M4 4h6v6H4zm10 0h6v6h-6zM9 10h6v4H9zM4 14h6v6H4zm10 0h6v6h-6z'/%3E%3C/svg%3E"); }
+.on-dark {
+  --color-muted: #c9cdd2;
+  --color-line: rgb(255 255 255 / 0.16);
+  --color-accent: #dfc397;
+  --color-link: #ecd6b1;
+  color: #fff;
+}
 
-dialog::backdrop { background: rgb(33 26 29 / 0.55); }
+/* Hexagons, after the shape of the commission's emblem. */
+.lattice { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100' viewBox='0 0 56 100'%3E%3Cpath fill='none' stroke='%23fff' stroke-opacity='.06' stroke-width='1.500' d='M28 66 0 50V16L28 0l28 16v34L28 66v34'/%3E%3C/svg%3E"); }
+
+dialog::backdrop { background: rgb(31 35 39 / 0.55); }
 
 .print-only { display: none; }
 
@@ -65,6 +83,7 @@ dialog::backdrop { background: rgb(33 26 29 / 0.55); }
   @page { size: A4; margin: 14mm; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { background: #fff; font-size: 11pt; }
+  .shadow-card { box-shadow: none; }
   .no-print { display: none !important; }
   .print-only { display: block; }
   tr, .keep { break-inside: avoid; }

@@ -28,7 +28,7 @@ export function Backup({ data }: { data: Data }) {
     }
   };
   return (
-    <Panel className="mt-8" title={t("نسخة احتياطية", "Backup")} note={t("تُحفظ الاجتماعات في قاعدة البيانات. نزّل نسخة إضافية للاحتفاظ بها.", "Meetings are kept in the database. Download an extra copy to keep.")}>
+    <Panel className="mt-8" title={t("نسخة احتياطية", "Backup")} note={t("تُحفظ الاجتماعات في قاعدة البيانات. نزّل نسخة إضافية كل أسبوع واحفظها في مكان آمن. لا تشمل الملفات المرفوعة ولا الاجتماعات السرية التي لا تراها.", "Meetings are kept in the database. Download an extra copy every week and keep it somewhere safe. It leaves out uploaded files and private meetings you cannot see.")}>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => download(`mahdar-${today()}.json`, JSON.stringify({ people: data.people, meetings: data.meetings }), "application/json")}><Download size={18} />{t("تنزيل نسخة", "Download copy")}</Button>
         {data.me.isAdmin && <Button variant="outline" onClick={() => file.current?.click()}><Upload size={18} />{t("استرجاع نسخة", "Restore copy")}</Button>}

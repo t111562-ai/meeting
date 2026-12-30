@@ -1,14 +1,15 @@
+import { Hexagon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cx } from "./cx";
 
 /** Titled block used on every screen. */
 export function Panel({ title, note, action, children, className }: { title?: ReactNode; note?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cx("min-w-0 rounded-xl border border-line bg-surface p-4 sm:p-6", className)}>
+    <section className={cx("min-w-0 rounded-2xl bg-surface p-4 shadow-card sm:p-6", className)}>
       {(title || action) && (
         <header className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="min-w-0">
-            <h2 className="font-display text-xl font-semibold">{title}</h2>
+            <h2 className="font-display text-lg font-semibold sm:text-xl">{title}</h2>
             {note && <p className="text-sm text-muted">{note}</p>}
           </div>
           {action}
@@ -33,8 +34,9 @@ export function PageTitle({ title, note, action }: { title: ReactNode; note?: Re
 
 export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-field p-5 text-muted">
-      <p>{children}</p>
+    <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-field/60 px-5 py-8 text-center text-muted">
+      <Hexagon size={28} aria-hidden className="text-gold" />
+      <p className="max-w-[50ch]">{children}</p>
       {action}
     </div>
   );

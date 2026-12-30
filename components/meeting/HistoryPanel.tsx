@@ -5,13 +5,13 @@ import { useState } from "react";
 import { loadHistory, type Result } from "@/app/actions";
 import { fmtStamp } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
-import { actionLabels, recStatusLabels, rsvpLabels, sectionLabels, viaLabels, type Label } from "@/lib/labels";
+import { actionLabels, ballotLabels, commentLabels, recStatusLabels, rsvpLabels, sectionLabels, viaLabels, type Label } from "@/lib/labels";
 import { problemText } from "@/lib/problems";
 import type { HistoryEntry } from "@/lib/types";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
 
-const words: Record<string, Label> = { ...rsvpLabels, ...recStatusLabels, ...viaLabels };
+const words: Record<string, Label> = { ...rsvpLabels, ...recStatusLabels, ...viaLabels, ...ballotLabels, accepted: commentLabels.accepted, declined: commentLabels.declined };
 
 /** Who changed what, and when. Without a meeting it shows the whole site. */
 export function HistoryPanel({ meetingId, className }: { meetingId: string | null; className?: string }) {

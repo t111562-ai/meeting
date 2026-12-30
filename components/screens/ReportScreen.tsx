@@ -1,6 +1,6 @@
 "use client";
 
-import { Printer } from "lucide-react";
+import { CalendarCheck, Clock, ListChecks, Printer, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { fmtDate, today } from "@/lib/format";
@@ -12,6 +12,7 @@ import { WithData } from "../layout/WithData";
 import { Button } from "../ui/Button";
 import { Field, Input } from "../ui/Fields";
 import { Logo } from "../ui/Logo";
+import { Totals } from "../ui/Totals";
 import { Empty, PageTitle, Panel } from "../ui/Panel";
 
 function Report({ data }: { data: Data }) {
@@ -20,10 +21,10 @@ function Report({ data }: { data: Data }) {
   const [to, setTo] = useState(today);
   const r = report(data, from, to);
   const totals = [
-    { text: t("اجتماعات معتمدة", "Approved meetings"), n: r.held.length, color: "text-indigo" },
-    { text: t("نسبة الحضور", "Attendance"), n: r.attendance === null ? "—" : `${r.attendance}%`, color: "text-palm" },
-    { text: t("توصيات منفذة", "Recommendations done"), n: `${r.recs.done}/${r.recs.all}`, color: "text-brand" },
-    { text: t("ساعات الاجتماعات", "Meeting hours"), n: r.hours, color: "text-saffron-ink" },
+    { text: t("اجتماعات معتمدة", "Approved meetings"), n: r.held.length, icon: CalendarCheck, tone: "bg-indigo-soft text-indigo" },
+    { text: t("نسبة الحضور", "Attendance"), n: r.attendance === null ? "—" : `${r.attendance}%`, icon: Users, tone: "bg-palm-soft text-palm" },
+    { text: t("توصيات منفذة", "Recommendations done"), n: `${r.recs.done}/${r.recs.all}`, icon: ListChecks, tone: "bg-gold-soft text-gold-ink" },
+    { text: t("ساعات الاجتماعات", "Meeting hours"), n: r.hours, icon: Clock, tone: "bg-saffron-soft text-saffron-ink" },
   ];
   return (
     <>
@@ -37,9 +38,7 @@ function Report({ data }: { data: Data }) {
       </div>
       <div className="print-only"><Logo className="mb-3 h-28 w-auto" /></div>
       <p className="print-only mb-4">{fmtDate(from, lang)} – {fmtDate(to, lang)}</p>
-      <dl className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line lg:grid-cols-4">
-        {totals.map((x) => <div key={x.text} className="flex flex-col-reverse justify-end bg-surface p-4"><dt className="text-sm font-semibold">{x.text}</dt><dd className={`font-display text-4xl font-bold ${x.color}`}><bdi dir="ltr">{x.n}</bdi></dd></div>)}
-      </dl>
+      <Totals items={totals} />
       {!r.held.length ? <Empty>{t("لا توجد اجتماعات مؤرشفة في هذه الفترة. غيّر التاريخين.", "No archived meetings in this period. Change the dates.")}</Empty> : (
         <div className="grid gap-5 lg:grid-cols-2 lg:items-start print:block print:space-y-5">
           <Panel title={t("توصيات متأخرة", "Overdue recommendations")} note={String(r.recs.overdue.length)}>
@@ -62,7 +61,10 @@ function Report({ data }: { data: Data }) {
           <Panel className="lg:col-span-2" title={t("الحضور لكل مشارك", "Attendance by person")} note={t("الأقل حضوراً أولاً.", "Lowest attendance first.")}>
             <ul className="grid gap-x-8 sm:grid-cols-2">
               {r.people.map((p) => (
-                <li key={p.id} className="keep flex items-center justify-between gap-3 border-b border-line py-2"><span className="min-w-0 break-words font-semibold">{tv(p.name)}</span><span className="shrink-0 text-sm text-muted">{t(`${p.came} من ${p.invited}`, `${p.came} of ${p.invited}`)}</span></li>
+                <li key={p.id} className="keep border-b border-line py-3">
+                  <div className="flex items-center justify-between gap-3"><span className="min-w-0 break-words font-semibold">{tv(p.name)}</span><span className="shrink-0 text-sm text-muted">{t(`${p.came} من ${p.invited}`, `${p.came} of ${p.invited}`)}</span></div>
+                  <div aria-hidden className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-palm" style={{ width: `${(p.came / p.invited) * 100}%` }} /></div>
+                </li>
               ))}
             </ul>
           </Panel>

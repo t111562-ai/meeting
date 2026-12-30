@@ -22,6 +22,8 @@ export async function proxy(request: NextRequest) {
     });
     signedIn = !!(await db.auth.getClaims()).data?.claims;
   }
+  // The link in a reset email must open whether or not someone is signed in.
+  if (request.nextUrl.pathname === "/reset") return response;
   const onLogin = request.nextUrl.pathname === "/login";
   // Saves are answered by the server actions, which check the session themselves.
   if (request.method !== "GET" || signedIn !== onLogin) return response;

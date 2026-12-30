@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { applyChange, loadData, restoreMeeting, storeMeeting, storePerson, type Change, type Problem, type Result } from "@/app/actions";
-import type { Channel, Data, Doc, Meeting, NoticeKind, Participant, Person, Presence, RecStatus, Rsvp } from "./types";
+import type { Ballot, Channel, Comment, Data, Doc, Meeting, NoticeKind, Participant, Person, Presence, RecStatus, Rsvp, Txt, Votable } from "./types";
 
 /* The screen changes at once; each change is then saved to the database in order. */
 
@@ -44,7 +44,7 @@ const unsaved = () => !!flushing || jobs.length > 0;
 
 export async function reload() {
   // Nobody is signed in on this page, so there is nothing to load.
-  if (loading || unsaved() || window.location.pathname === "/login") return;
+  if (loading || unsaved() || ["/login", "/reset"].includes(window.location.pathname)) return;
   loading = true;
   const before = edits;
   const result = await loadData().catch(() => ({ ok: false as const, problem: "failed" as const }));
@@ -133,7 +133,7 @@ export const useData = () => useSyncExternalStore<Data | null>(subscribe, getDat
 export const useStatus = () => useSyncExternalStore(subscribe, getStatus, () => idle);
 export const dismissRefusal = () => setStatus({ refused: null });
 
-const current = (): Data => state ?? { meetings: [], people: [], me: { personId: "", isAdmin: false } };
+const current = (): Data => state ?? { meetings: [], people: [], bookings: [], me: { personId: "", isAdmin: false } };
 const patched = (id: string, patch: (m: Meeting) => Partial<Meeting>): Data => {
   const d = current();
   return { ...d, meetings: d.meetings.map((m) => (m.id === id ? { ...m, ...patch(m) } : m)) };
@@ -153,8 +153,13 @@ function currentVersion(id: string, version: number) {
 
 export function saveMeeting(m: Meeting) {
   const old = current().meetings.find((x) => x.id === m.id);
+  /** A vote is on the words people read, so new words or closing the vote remove it. */
+  const ballots = <T extends Votable & { id: string; text: Txt }>(items: T[], saved: T[] = []) => items.map((x) => {
+    const now = saved.find((s) => s.id === x.id);
+    return { ...x, votes: x.voting && now?.voting && now.text === x.text ? now.votes : [] };
+  });
   const next: Meeting = {
-    ...m, version: currentVersion(m.id, m.version), chairSignature: null, secretarySignature: null,
+    ...m, recs: ballots(m.recs, old?.recs), proposals: ballots(m.proposals, old?.proposals), comments: old?.comments ?? [], version: currentVersion(m.id, m.version), chairSignature: null, secretarySignature: null,
     // Replies, attendance and signatures are saved on their own, so the newest ones win over a form's older copy.
     participants: m.participants.map((p) => {
       const now = old?.participants.find((x) => x.id === p.id);
@@ -203,6 +208,26 @@ const withPerson = (id: string, person: string, patch: (p: Participant) => Parti
 const unapproved = { chairSignature: null, secretarySignature: null };
 const via = (person: string, drawing: string) => (drawing === "paper" ? "paper" as const : person === current().me.personId ? "account" as const : "device" as const);
 
+const withoutVotes = (id: string, person: string): Partial<Meeting> => {
+  const m = current().meetings.find((x) => x.id === id);
+  const drop = <T extends Votable>(items: T[]) => items.map((d) => ({ ...d, votes: d.votes?.filter((v) => v.personId !== person) }));
+  return m ? { recs: drop(m.recs), proposals: drop(m.proposals) } : {};
+};
+
+export const castVote = (meeting: string, decision: string, person: string, answer: Ballot) => {
+  const vote = { personId: person, choice: answer, via: person === current().me.personId ? "account" as const : "organiser" as const };
+  const put = <T extends Votable & { id: string }>(items: T[]) => items.map((d) => (d.id === decision ? { ...d, votes: [...(d.votes ?? []).filter((v) => v.personId !== person), vote] } : d));
+  send(meeting, patched(meeting, (m) => ({ recs: put(m.recs), proposals: put(m.proposals), ...unapproved })), { name: "cast_vote", args: { decision, person, answer } }, `vote:${decision}:${person}`);
+};
+export const addComment = (meeting: string, topicId: string, words: string, author: string) => {
+  const comment: Comment = { id: crypto.randomUUID(), topicId, author, isMine: true, body: words, state: "open", reply: "", at: new Date().toISOString() };
+  send(meeting, patched(meeting, (m) => ({ comments: [...(m.comments ?? []), comment] })), { name: "add_comment", args: { item: comment.id, meeting, topic: topicId || null, words } });
+};
+export const answerComment = (meeting: string, item: string, verdict: "accepted" | "declined", words: string) =>
+  send(meeting, patched(meeting, (m) => ({ comments: m.comments?.map((c) => (c.id === item ? { ...c, state: verdict, reply: words } : c)) })), { name: "answer_comment", args: { item, verdict, words } });
+export const removeComment = (meeting: string, item: string) =>
+  send(meeting, patched(meeting, (m) => ({ comments: m.comments?.filter((c) => c.id !== item) })), { name: "remove_comment", args: { item } });
+
 export const setReply = (meeting: string, person: string, answer: Rsvp) =>
   send(meeting, withPerson(meeting, person, () => ({ rsvp: answer })), { name: "set_reply", args: { meeting, person, answer } }, `reply:${meeting}:${person}`);
 export const logNotice = (meeting: string, persons: string[], kind: NoticeKind, channel: Channel) => {
@@ -212,7 +237,7 @@ export const logNotice = (meeting: string, persons: string[], kind: NoticeKind, 
 export const setAttendance = (meeting: string, person: string, state: Presence, arrivedAt: string) => {
   const here = state === "present" || state === "late";
   send(
-    meeting, withPerson(meeting, person, () => ({ presence: state, arrivedAt: here ? arrivedAt : "", ...(here ? {} : { signature: null, signedVia: null }) }), unapproved),
+    meeting, withPerson(meeting, person, () => ({ presence: state, arrivedAt: here ? arrivedAt : "", ...(here ? {} : { signature: null, signedVia: null }) }), { ...unapproved, ...(here ? {} : withoutVotes(meeting, person)) }),
     { name: "set_attendance", args: { meeting, person, state, arrived: (here && arrivedAt) || null } }, `attendance:${meeting}:${person}`,
   );
 };
@@ -234,6 +259,12 @@ export const settleDate = (meeting: string, item: string, day: string) =>
   send(meeting, patched(meeting, (m) => ({ dates: m.dates.map((d) => (d.id === item ? { ...d, state: "decided", date: day } : d)) })), { name: "settle_date", args: { item, day } });
 export const archiveMeeting = (meeting: string) =>
   send(meeting, patched(meeting, () => ({ archivedAt: new Date().toISOString() })), { name: "archive_meeting", args: { meeting } });
+/** An admin who is not part of a private meeting stops seeing it, so the list is read again. */
+export async function setPrivacy(meeting: string, hidden: boolean) {
+  send(meeting, patched(meeting, () => ({ isPrivate: hidden })), { name: "set_privacy", args: { meeting, hidden } });
+  await saveNow();
+  await reload();
+}
 export async function reopenMeeting(meeting: string, reason: string) {
   send(meeting, patched(meeting, () => ({ archivedAt: null, ...unapproved })), { name: "reopen_meeting", args: { meeting, reason } });
   // Reopening gives the meeting a new version, which the next edit needs.

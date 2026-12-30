@@ -11,6 +11,7 @@ import { Button } from "../ui/Button";
 import { Choice } from "../ui/Fields";
 import { Panel } from "../ui/Panel";
 import { SignatureDialog, SignatureMark } from "./Signature";
+import { MyVotes } from "./Votes";
 
 const answers = { yes: rsvpLabels.yes, no: rsvpLabels.no } as Record<Rsvp, (typeof rsvpLabels)[Rsvp]>;
 
@@ -24,7 +25,7 @@ export function MyPart({ meeting: m }: { meeting: Meeting }) {
   const started = daysUntil(m.date) <= 0;
   const away = me.presence === "absent" || me.presence === "excused";
   return (
-    <Panel className="no-print mb-5 border-gold" title={t("مشاركتك في الاجتماع", "Your part in this meeting")} note={t(`صفتك: ${roleLabels[me.role].ar}`, `Your role: ${roleLabels[me.role].en}`)}>
+    <Panel className="no-print mb-5 ring-2 ring-gold" title={t("مشاركتك في الاجتماع", "Your part in this meeting")} note={t(`صفتك: ${roleLabels[me.role].ar}`, `Your role: ${roleLabels[me.role].en}`)}>
       <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
         <div><p className="mb-1 text-sm font-semibold">{t("هل ستحضر؟", "Will you attend?")}</p><Choice name={t("ردك على الدعوة", "Your reply")} value={me.rsvp} labels={answers} onChange={(v) => setReply(m.id, me.id, v)} /></div>
         <div>
@@ -35,6 +36,7 @@ export function MyPart({ meeting: m }: { meeting: Meeting }) {
                 : <p className="text-muted">{t("يُفتح التوقيع يوم الاجتماع.", "Signing opens on the meeting day.")}</p>}
         </div>
       </div>
+      <MyVotes meeting={m} />
       {signing && <SignatureDialog name={tv(me.name)} onClose={() => setSigning(false)} onSave={(v) => { signAttendance(m.id, me.id, v, nowTime()); setSigning(false); }} />}
     </Panel>
   );

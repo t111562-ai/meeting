@@ -15,6 +15,8 @@ import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Choice, Field, Input, Select, TextBox } from "../ui/Fields";
 import { Empty, Panel } from "../ui/Panel";
+import { Comments } from "./Comments";
+import { VoteEditor } from "./Votes";
 import { SignatureDialog, SignatureMark, SignedVia } from "./Signature";
 
 type ListKey = "agenda" | "recs" | "proposals" | "dates";
@@ -45,8 +47,8 @@ export function MinutesTab({ meeting: m }: { meeting: Meeting }) {
         {!m.agenda.length && <Empty>{t("لا توجد محاور. أضف ما نوقش في الاجتماع.", "There is no agenda. Add what was discussed.")}</Empty>}
         <ol className="grid gap-3">
           {m.agenda.map((a, i) => (
-            <li key={a.id} className="flex overflow-hidden rounded-lg border border-line">
-              <span aria-hidden className={`w-2 shrink-0 ${thread(i)}`} />
+            <li key={a.id} className="flex rounded-xl border border-line">
+              <span aria-hidden className={`ms-3 mt-6 size-3 shrink-0 rounded-full ${thread(i)}`} />
               <div className="grid min-w-0 flex-1 gap-3 p-3 sm:p-4">
                 <Field label={`${i + 1}. ${t("الموضوع", "Topic")}`}><TextBox className="font-semibold" value={a.title} onChange={(title) => patch("agenda", a.id, { title })} /></Field>
                 <Field label={t("خلاصة النقاش", "Discussion summary")}><TextBox rows={2} value={a.discussion} onChange={(discussion) => patch("agenda", a.id, { discussion })} /></Field>
@@ -62,12 +64,13 @@ export function MinutesTab({ meeting: m }: { meeting: Meeting }) {
         <ul className="grid gap-3">
           {m.recs.map((r) => (
             <EditorRow key={r.id} marker={r.priority === "high" ? "bg-madder" : "bg-indigo"} onRemove={() => drop("recs", r.id)}>
-              <Field label={t("التوصية", "Recommendation")}><TextBox rows={2} value={r.text} onChange={(text) => patch("recs", r.id, { text })} /></Field>
+              <Field label={t("التوصية", "Recommendation")}><TextBox rows={2} disabled={!!r.votes?.length} value={r.text} onChange={(text) => patch("recs", r.id, { text })} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label={t("المسؤول عن التنفيذ", "Owner")}><Select value={r.ownerId} onChange={(ownerId) => patch("recs", r.id, { ownerId })} options={people} /></Field>
                 <Field label={t("موعد التنفيذ", "Due date")}><Input type="date" value={r.due} onChange={(e) => patch("recs", r.id, { due: e.target.value })} /></Field>
               </div>
               <Choice name={t("الأولوية", "Priority")} value={r.priority} labels={priorityLabels} onChange={(priority) => patch("recs", r.id, { priority })} />
+              <VoteEditor meeting={m} item={r} onVoting={(voting) => patch("recs", r.id, { voting })} />
             </EditorRow>
           ))}
         </ul>
@@ -78,8 +81,9 @@ export function MinutesTab({ meeting: m }: { meeting: Meeting }) {
         <ul className="grid gap-3">
           {m.proposals.map((p) => (
             <EditorRow key={p.id} marker={p.state === "accepted" ? "bg-palm" : p.state === "study" ? "bg-saffron" : "bg-stone"} onRemove={() => drop("proposals", p.id)}>
-              <Field label={t("المقترح", "Proposal")}><TextBox rows={2} value={p.text} onChange={(text) => patch("proposals", p.id, { text })} /></Field>
+              <Field label={t("المقترح", "Proposal")}><TextBox rows={2} disabled={!!p.votes?.length} value={p.text} onChange={(text) => patch("proposals", p.id, { text })} /></Field>
               <Field label={t("مقدم المقترح", "Proposed by")}><Select value={p.byId} onChange={(byId) => patch("proposals", p.id, { byId })} options={people} /></Field>
+              <VoteEditor meeting={m} item={p} onVoting={(voting) => patch("proposals", p.id, { voting })} />
               <Choice name={t("قرار الاجتماع", "Decision")} value={p.state} labels={proposalLabels} onChange={(state) => patch("proposals", p.id, { state })} />
             </EditorRow>
           ))}
@@ -112,6 +116,8 @@ export function MinutesTab({ meeting: m }: { meeting: Meeting }) {
         </div>
       </Panel>
 
+      <Comments meeting={m} />
+
       <Panel title={t("الاعتماد والأرشفة", "Approve and archive")}>
         <div className="grid gap-3 sm:grid-cols-2">
           {(["chair", "secretary"] as const).map((role) => {
@@ -119,7 +125,7 @@ export function MinutesTab({ meeting: m }: { meeting: Meeting }) {
             const value = role === "chair" ? m.chairSignature : m.secretarySignature;
             const elsewhere = who?.hasAccount && who.id !== meId;
             return (
-              <div key={role} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-ground p-4">
+              <div key={role} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-ground p-4">
                 <div><span className="text-sm text-muted">{role === "chair" ? t("رئيس الاجتماع", "Chair") : t("مقرر الاجتماع", "Secretary")}</span><b className="block">{who ? tv(who.name) : t("غير محدد", "Not set")}</b></div>
                 {value ? <div><SignatureMark value={value} name={who ? tv(who.name) : ""} /><SignedVia via={role === "chair" ? m.chairSignedVia : m.secretarySignedVia} /></div>
                   : elsewhere ? <div><span className="block text-sm text-muted">{t("يوقّع من حسابه", "Signs from their account")}</span><Button variant="quiet" className="px-0" onClick={() => signMinutes(m.id, role, "paper")}>{t("وقّع ورقياً", "Signed on paper")}</Button></div>
@@ -129,7 +135,7 @@ export function MinutesTab({ meeting: m }: { meeting: Meeting }) {
           })}
         </div>
         {gaps.length > 0 && (
-          <div className="mt-4 rounded-lg bg-saffron-soft p-4 text-saffron-ink">
+          <div className="mt-4 rounded-xl bg-saffron-soft p-4 text-saffron-ink">
             <b>{t("قبل الأرشفة:", "Before archiving:")}</b>
             <ul className="mt-1 list-inside list-disc">
               {gaps.map((g) => <li key={g.en}>{g.tab === "attendance" ? <Link className="underline" href={`/meetings/${m.id}?tab=attendance`}>{t(g.ar, g.en)}</Link> : t(g.ar, g.en)}</li>)}

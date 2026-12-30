@@ -19,14 +19,31 @@ Meetings and accounts are kept in Supabase. The tables and access rules are in `
 
 When publishing, add the same two settings on the host, then deploy. No secret key is needed.
 
+## Forgotten passwords
+
+"Forgotten your password?" on the sign-in page emails a link. For it to work, in Supabase:
+
+1. Open Authentication > URL Configuration and add `https://your-site/reset` and `http://localhost:3000/reset` to the redirect URLs.
+2. Open Authentication > Emails and connect an SMTP mail service. The built-in sender is only for trying things out.
+
+The link must be opened in the browser that asked for it.
+
 ## Who may do what
 
-- Every approved account can read all meetings.
+- Every approved account can read all meetings, except private ones.
 - An admin, the person who created a meeting, its chair and its secretary can change it.
 - In "My account", an admin links each account to a participant. That person then replies, signs, uploads their documents and updates their recommendations from their own account.
+- A private meeting is seen only by its creator and its participants, and run by its creator, chair and secretary. Admins are no exception, but an admin decides which account belongs to which participant. Others see only that the room is taken.
 - Archived minutes are locked. Reopening them needs a written reason, and the history keeps it.
 
 Files are kept in a private Supabase Storage bucket: PDF, images and Office files, up to 20 MB each.
+
+## Quorum, votes and comments
+
+- Each meeting has a rule for its quorum: more than half of the members, two thirds, or none. Guests are not counted.
+- A recommendation or proposal can be put to a vote. Members who are present vote from their own account, or the organiser records a show of hands. Votes are by name.
+- Changing the words or cancelling the vote removes the votes. A new vote clears the signatures on the minutes.
+- Participants comment on the draft minutes. Every comment is answered before the minutes are archived.
 
 ## Checks
 
@@ -34,4 +51,4 @@ Files are kept in a private Supabase Storage bucket: PDF, images and Office file
 npm run check
 ```
 
-This checks types and code style, then runs the tests. The tests build a temporary database from the migrations, so they never touch the real one.
+This checks types and code style, then runs the tests. The tests build a temporary database from the migrations, so they never touch the real one. GitHub runs the same checks on every push.

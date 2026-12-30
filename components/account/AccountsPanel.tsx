@@ -8,6 +8,7 @@ import { reload } from "@/lib/store";
 import type { Account, LinkChoice } from "@/lib/types";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { Confirm } from "../ui/Dialog";
 import { Field, Select } from "../ui/Fields";
 import { Panel } from "../ui/Panel";
 
@@ -30,10 +31,12 @@ export function AccountsPanel({ accounts, people, meId }: { accounts: Account[];
     setBusy(false);
   };
   const change = (a: Account, approved: boolean, admin: boolean) => run(setAccount(a.id, approved, admin));
+  const [asking, setAsking] = useState<Account | null>(null);
   const waiting = accounts.filter((a) => !a.isApproved).length;
   return (
     <Panel title={t("حسابات الموقع", "Site accounts")} note={t(`بانتظار موافقتك: ${waiting}`, `Waiting for your approval: ${waiting}`)}>
       {failed && <p role="alert" className="mb-3 text-madder">{t("لم يُحفظ التغيير. حاول مرة أخرى.", "The change was not saved. Try again.")}</p>}
+      {accounts.filter((a) => a.isAdmin).length === 1 && <p className="mb-4 rounded-xl bg-saffron-soft p-3 text-sm text-saffron-ink">{t("للموقع مسؤول واحد فقط. عيّن مسؤولاً ثانياً حتى لا تتوقف إدارة الحسابات إذا تعذّر دخوله.", "The site has only one admin. Add a second so accounts can still be managed if the first cannot sign in.")}</p>}
       <ul className="divide-y divide-line">
         {accounts.map((a) => (
           <li key={a.id} className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
@@ -49,14 +52,14 @@ export function AccountsPanel({ accounts, people, meId }: { accounts: Account[];
                   options={[
                     { value: "", text: t("غير مربوط", "Not linked") },
                     ...(a.personId ? [] : [{ value: "new", text: t(`شخص جديد: ${a.name}`, `New person: ${a.name}`) }]),
-                    ...people.filter((p) => !p.taken || p.id === a.personId).map((p) => ({ value: p.id, text: p.email && p.email === a.email ? `${p.name} (${t("نفس البريد", "same email")})` : p.name })),
+                    ...people.filter((p) => !p.taken || p.id === a.personId).map((p) => ({ value: p.id, text: p.email && p.email === a.email ? `${p.name} (${t("نفس البريد، تأكد منه", "same email, check it")})` : p.name })),
                   ]}
                 />
               </Field>
             )}
             {a.id !== meId && (
               <div className="flex flex-wrap gap-2">
-                {!a.isApproved && <Button disabled={busy} onClick={() => void change(a, true, false)}>{t("موافقة", "Approve")}</Button>}
+                {!a.isApproved && <Button disabled={busy} onClick={() => setAsking(a)}>{t("موافقة", "Approve")}</Button>}
                 {a.isApproved && <Button variant="outline" disabled={busy} onClick={() => void change(a, true, !a.isAdmin)}>{a.isAdmin ? t("إلغاء المسؤولية", "Remove admin") : t("تعيين مسؤولاً", "Make admin")}</Button>}
                 {a.isApproved && <Button variant="danger" disabled={busy} onClick={() => void change(a, false, false)}>{t("إيقاف الحساب", "Block")}</Button>}
               </div>
@@ -64,6 +67,13 @@ export function AccountsPanel({ accounts, people, meId }: { accounts: Account[];
           </li>
         ))}
       </ul>
+      {asking && (
+        <Confirm
+          title={t(`الموافقة على ${asking.name}؟`, `Approve ${asking.name}?`)} action={t("تأكدت منه، موافقة", "I checked, approve")} onClose={() => setAsking(null)}
+          body={t(`لم يُتحقق من البريد ${asking.email}. اتصل بصاحب الحساب أو قابله وتأكد أنه هو من سجّل. بعد الموافقة يقرأ كل الاجتماعات غير السرية.`, `The address ${asking.email} has not been verified. Call or meet this person to confirm they signed up. Once approved, they can read every meeting that is not private.`)}
+          onConfirm={() => { void change(asking, true, false); setAsking(null); }}
+        />
+      )}
     </Panel>
   );
 }

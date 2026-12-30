@@ -7,6 +7,7 @@ import { roleLabels } from "@/lib/labels";
 import { toParticipant } from "@/lib/meeting";
 import { addPerson } from "@/lib/store";
 import type { Participant, Person, Role } from "@/lib/types";
+import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { Select, useOptions } from "../ui/Fields";
 import { Panel } from "../ui/Panel";
@@ -38,9 +39,10 @@ export function ParticipantsPicker({ people, value, original, onChange, error }:
         {everyone.map((p) => {
           const chosen = value.find((v) => v.id === p.id);
           return (
-            <li key={p.id} className={cx("flex flex-wrap items-center gap-2 rounded-lg border p-2", chosen ? "border-indigo bg-indigo-soft" : "border-line")}>
+            <li key={p.id} className={cx("flex flex-wrap items-center gap-2 rounded-xl border p-2", chosen ? "border-gold bg-gold-soft/60" : "border-line")}>
               <label className="flex min-h-11 min-w-0 flex-1 basis-44 items-center gap-3 px-1">
-                <input type="checkbox" className="size-5 shrink-0 accent-indigo" checked={!!chosen} onChange={() => toggle(p)} />
+                <input type="checkbox" className="size-5 shrink-0 accent-brand" checked={!!chosen} onChange={() => toggle(p)} />
+                <Avatar name={tv(p.name)} className="hidden sm:grid" />
                 <span className="min-w-0"><b className="block">{tv(p.name)}</b><span className="block text-sm text-muted">{tv(p.title)}</span></span>
               </label>
               {chosen && (

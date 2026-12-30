@@ -76,8 +76,8 @@ export function calendarFile(m: Meeting, lang: Lang) {
   ].map(fold).join("\r\n") + "\r\n";
 }
 
-export function download(name: string, content: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
+export function download(name: string, content: string | Blob, type: string) {
+  const url = URL.createObjectURL(typeof content === "string" ? new Blob([content], { type }) : content);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;

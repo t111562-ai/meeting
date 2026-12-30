@@ -6,7 +6,7 @@ import type { Label } from "@/lib/labels";
 import type { Txt } from "@/lib/types";
 import { cx } from "./cx";
 
-const box = "w-full min-w-0 rounded-lg border border-field bg-surface px-3 text-base text-ink placeholder:text-muted";
+const box = "w-full min-w-0 rounded-xl border border-field bg-surface px-3 text-base transition-colors hover:border-brand text-ink placeholder:text-muted disabled:border-line disabled:bg-ground disabled:text-muted";
 
 export function Field({ label, error, children, className }: { label: string; error?: string | false; children: ReactNode; className?: string }) {
   return (
@@ -24,7 +24,7 @@ export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
 
 /** Single- or multi-line text that keeps sample translations until someone edits them. */
 export function TextBox({ value, onChange, rows, className, ...rest }: {
-  value: Txt; onChange: (v: string) => void; rows?: number; className?: string; placeholder?: string; "aria-label"?: string; "aria-invalid"?: boolean;
+  value: Txt; onChange: (v: string) => void; rows?: number; className?: string; placeholder?: string; disabled?: boolean; "aria-label"?: string; "aria-invalid"?: boolean;
 }) {
   const { tv } = useLang();
   const shared = { ...rest, dir: "auto" as const, value: tv(value), onChange: (e: { target: { value: string } }) => onChange(e.target.value) };
@@ -57,7 +57,7 @@ export function Choice<T extends string>({ name, value, onChange, labels }: { na
       {(Object.entries(labels) as [T, Label][]).map(([key, l]) => (
         <button
           key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}
-          className={cx("min-h-10 rounded-lg border px-3 text-sm font-semibold transition-colors", value === key ? cx("border-transparent", active[l.tone]) : "border-field bg-surface hover:bg-stone-soft")}
+          className={cx("min-h-10 rounded-xl border px-3 text-sm font-semibold transition-colors", value === key ? cx("border-transparent", active[l.tone]) : "border-field/70 bg-surface hover:bg-stone-soft")}
         >
           {t(l.ar, l.en)}
         </button>

@@ -8,7 +8,7 @@ import type { AgendaItem, Meeting } from "@/lib/types";
 import { Button } from "../ui/Button";
 import { Field, Input, Select, TextBox } from "../ui/Fields";
 import { Panel } from "../ui/Panel";
-import { Weave } from "../ui/Weave";
+import { AgendaBar } from "../ui/AgendaBar";
 import { EditorRow } from "./EditorRow";
 
 export function AgendaEditor({ draft, onChange, waiting, showErrors }: {
@@ -26,14 +26,14 @@ export function AgendaEditor({ draft, onChange, waiting, showErrors }: {
       title={t("محاور الاجتماع", "Agenda")}
       note={t(`الوقت الموزع: ${fmtDuration(total, lang)} من ${fmtDuration(draft.duration, lang)}`, `Time planned: ${fmtDuration(total, lang)} of ${fmtDuration(draft.duration, lang)}`)}
     >
-      <Weave agenda={agenda} className="mb-4 h-7" />
+      <AgendaBar agenda={agenda} className="mb-4 h-2.5" />
       {total > draft.duration && (
-        <p role="status" className="mb-4 rounded-lg bg-saffron-soft p-3 text-sm text-saffron-ink">
+        <p role="status" className="mb-4 rounded-xl bg-saffron-soft p-3 text-sm text-saffron-ink">
           {t("المحاور أطول من مدة الاجتماع. زد المدة أو قلل وقت أحد المحاور.", "The agenda is longer than the meeting. Extend the meeting or shorten a topic.")}
         </p>
       )}
       {offers.length > 0 && (
-        <div className="mb-4 rounded-lg bg-indigo-soft p-4">
+        <div className="mb-4 rounded-xl bg-indigo-soft p-4">
           <h3 className="font-semibold text-indigo">{t("موضوعات تنتظر الاستكمال من اجتماعات سابقة", "Topics waiting from earlier meetings")}</h3>
           <ul className="mt-2 grid gap-2">
             {offers.map((w) => (

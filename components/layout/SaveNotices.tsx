@@ -5,7 +5,7 @@ import { problemText } from "@/lib/problems";
 import { dismissRefusal, saveNow, settleConflict, useStatus } from "@/lib/store";
 import { Button } from "../ui/Button";
 
-const box = "no-print mb-4 flex flex-wrap items-center gap-3 rounded-lg p-3";
+const box = "no-print mb-4 flex flex-wrap items-center gap-3 rounded-xl p-3";
 
 /** Tells people when a change is not saved, was refused, or met someone else's change. */
 export function SaveNotices() {

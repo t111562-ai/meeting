@@ -34,6 +34,18 @@ export const fmtDay = (iso: string) => String(Number(iso.slice(8, 10)));
 export const fmtMonth = (iso: string, lang: Lang) =>
   new Date(`${iso}T12:00`).toLocaleDateString(locale(lang), { month: "short" });
 
+export const fmtMonthYear = (iso: string, lang: Lang) =>
+  new Date(`${iso}T12:00`).toLocaleDateString(locale(lang), { month: "long", year: "numeric" });
+export const fmtWeekday = (iso: string, lang: Lang, style: "long" | "narrow") =>
+  new Date(`${iso}T12:00`).toLocaleDateString(locale(lang), { weekday: style });
+/** The whole weeks, Sunday first, that cover a month. */
+export function monthDays(month: string): string[] {
+  const [y, m] = month.split("-").map(Number);
+  const lead = new Date(y, m - 1, 1).getDay();
+  const cells = Math.ceil((lead + new Date(y, m, 0).getDate()) / 7) * 7;
+  return Array.from({ length: cells }, (_, i) => toISO(new Date(y, m - 1, 1 - lead + i)));
+}
+
 export function fmtTime(time: string, lang: Lang) {
   if (!time) return "—";
   return new Date(`2000-01-01T${time}`).toLocaleTimeString(locale(lang), { hour: "numeric", minute: "2-digit", hour12: true });

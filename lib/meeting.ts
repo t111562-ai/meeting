@@ -1,10 +1,10 @@
 import { addDays, daysUntil, toISO, today } from "./format";
 import { pick } from "./i18n";
-import type { AgendaItem, Data, Meeting, Participant, Person, Txt } from "./types";
+import type { AgendaItem, Ballot, Booking, Data, Meeting, Participant, Person, Txt, Votable } from "./types";
 import type { Label } from "./labels";
 
-/** One colour per agenda item, shared by the woven strip and the agenda list. */
-export const threads = ["bg-brand", "bg-gold", "bg-indigo", "bg-palm", "bg-clay", "bg-stone"];
+/** One colour per agenda item, shared by the agenda bar and the agenda list. */
+export const threads = ["bg-t1", "bg-t2", "bg-t3", "bg-t4", "bg-t5", "bg-t6"];
 export const thread = (i: number) => threads[i % threads.length];
 
 export type Phase = "upcoming" | "today" | "awaiting" | "archived";
@@ -25,6 +25,22 @@ export const agendaMinutes = (m: Pick<Meeting, "agenda">) => m.agenda.reduce((s,
 export const person = (m: Meeting, id: string) => m.participants.find((p) => p.id === id);
 export const byDate = (a: Meeting, b: Meeting) => (a.date + a.time).localeCompare(b.date + b.time);
 export const attended = (p: Participant) => p.presence === "present" || p.presence === "late";
+
+/** Guests neither count towards the quorum nor vote. */
+export const isVoter = (p: Participant) => p.role !== "guest";
+export const voters = (m: Meeting) => m.participants.filter((p) => isVoter(p) && attended(p));
+export function quorum(m: Meeting) {
+  const members = m.participants.filter(isVoter).length;
+  const here = voters(m).length;
+  const need = m.quorum === "none" ? 0 : m.quorum === "majority" ? Math.floor(members / 2) + 1 : Math.max(1, Math.ceil((members * 2) / 3));
+  return { members, here, need, met: here >= need };
+}
+export function tally(m: Meeting, item: Votable) {
+  const votes = item.votes ?? [];
+  const named = (choice: Ballot) => votes.filter((v) => v.choice === choice).flatMap((v) => person(m, v.personId) ?? []);
+  return { for: named("for"), against: named("against"), abstain: named("abstain"), missing: voters(m).filter((p) => !votes.some((v) => v.personId === p.id)) };
+}
+export const ballotItems = (m: Meeting) => [...m.recs, ...m.proposals].filter((d) => d.voting);
 
 export type NoticeState = "none" | "stale" | "sent";
 export function noticeState(m: Meeting, p: Participant): NoticeState {
@@ -61,7 +77,7 @@ export function nextRef(meetings: Meeting[], date: string) {
 
 export function blankMeeting(): Meeting {
   return {
-    id: "", version: 0, canManage: true, ref: "", rev: 1, title: "", type: "committee", purpose: "", date: addDays(today(), 7), time: "10:00", duration: 60,
+    id: "", version: 0, canManage: true, ref: "", rev: 1, title: "", isPrivate: false, type: "committee", purpose: "", date: addDays(today(), 7), time: "10:00", duration: 60, quorum: "majority",
     mode: "inPerson", building: "", room: "", link: "", participants: [], agenda: [], docs: [], recs: [], proposals: [], dates: [],
     notes: "", nextDate: "", chairSignature: null, secretarySignature: null, archivedAt: null,
   };
@@ -72,7 +88,7 @@ export function followUpMeeting(prev: Meeting, data: Pick<Data, "meetings">): Me
   const carried = openTopics(data).filter((c) => c.meeting.id === prev.id);
   return {
     ...blankMeeting(),
-    title: prev.title, type: prev.type, time: prev.time, duration: prev.duration, mode: prev.mode, building: prev.building,
+    title: prev.title, isPrivate: prev.isPrivate, type: prev.type, quorum: prev.quorum, time: prev.time, duration: prev.duration, mode: prev.mode, building: prev.building,
     room: prev.room, link: prev.link, date: prev.nextDate >= today() ? prev.nextDate : addDays(today(), 7),
     participants: prev.participants.map((p) => toParticipant(p, p.role)),
     agenda: carried.map(carry),
@@ -82,7 +98,7 @@ export function followUpMeeting(prev: Meeting, data: Pick<Data, "meetings">): Me
 export function copyMeeting(prev: Meeting): Meeting {
   return {
     ...blankMeeting(),
-    title: prev.title, type: prev.type, purpose: prev.purpose, time: prev.time, duration: prev.duration, mode: prev.mode,
+    title: prev.title, isPrivate: prev.isPrivate, type: prev.type, purpose: prev.purpose, quorum: prev.quorum, time: prev.time, duration: prev.duration, mode: prev.mode,
     building: prev.building, room: prev.room, link: prev.link,
     participants: prev.participants.map((p) => toParticipant(p, p.role)),
     agenda: prev.agenda.map((a) => ({ id: crypto.randomUUID(), title: a.title, minutes: a.minutes, presenterId: a.presenterId, discussion: "", outcome: null })),
@@ -111,6 +127,12 @@ export function carry({ meeting, item }: CarryItem): AgendaItem {
 const same = (a: Txt, b: Txt) =>
   !isBlank(a) && !isBlank(b) && (["ar", "en"] as const).some((l) => pick(a, l).trim().toLowerCase() === pick(b, l).trim().toLowerCase());
 
+/** The room is taken by a meeting this person cannot see. */
+export function hiddenClash(m: Meeting, bookings: Booking[]) {
+  const at = (x: { date: string; time: string }) => new Date(`${x.date}T${x.time || "00:00"}`).getTime();
+  return m.mode !== "online" && bookings.some((b) => at(b) < at(m) + m.duration * 60000 && at(m) < at(b) + b.duration * 60000 && same(m.room, b.room) && same(m.building, b.building));
+}
+
 /** Meetings at an overlapping time that share the room or some participants. */
 export function conflicts(m: Meeting, all: Meeting[]) {
   const span = (x: Meeting) => {
@@ -138,6 +160,9 @@ export function closingGaps(m: Meeting): { ar: string; en: string; tab: "attenda
   if (m.recs.some((r) => isBlank(r.text) || !r.ownerId || !r.due)) gaps.push({ ar: "أكمل نص كل توصية ومسؤولها وموعدها", en: "Give every recommendation a text, an owner and a due date", tab: "minutes" });
   if (m.proposals.some((p) => isBlank(p.text))) gaps.push({ ar: "اكتب نص كل مقترح أو احذفه", en: "Write each proposal or remove it", tab: "minutes" });
   if (m.dates.some((d) => isBlank(d.title) || (d.state === "decided" && !d.date))) gaps.push({ ar: "أكمل بيانات التواريخ", en: "Complete the dates", tab: "minutes" });
+  if (ballotItems(m).length && !quorum(m).met) gaps.push({ ar: "لم يكتمل النصاب، فلا يصح التصويت. ألغِ التصويت أو صحّح الحضور", en: "There is no quorum, so the votes do not count. Cancel them or correct the attendance", tab: "attendance" });
+  else if (ballotItems(m).some((d) => tally(m, d).missing.length)) gaps.push({ ar: "أكمل أصوات الأعضاء الحاضرين", en: "Collect a vote from every member present", tab: "minutes" });
+  if (m.comments?.some((c) => c.state === "open")) gaps.push({ ar: "رد على ملاحظات الأعضاء", en: "Answer the members' comments", tab: "minutes" });
   if (!m.chairSignature || !m.secretarySignature) gaps.push({ ar: "اعتماد المحضر بتوقيع الرئيس والمقرر", en: "Chair and secretary must sign the minutes", tab: "minutes" });
   return gaps;
 }

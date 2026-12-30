@@ -1,13 +1,14 @@
 "use client";
 
+import { Lock } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { daysUntil, fmtDate, uid } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
-import { modeLabels, typeLabels, type Label } from "@/lib/labels";
-import { conflicts, copyMeeting, isBlank, nextRef, openTopics, repeatDates, type Repeat } from "@/lib/meeting";
+import { modeLabels, quorumLabels, typeLabels, type Label } from "@/lib/labels";
+import { conflicts, copyMeeting, hiddenClash, isBlank, nextRef, openTopics, repeatDates, type Repeat } from "@/lib/meeting";
 import { saveMeeting } from "@/lib/store";
-import type { Data, Meeting, MeetingType, Mode } from "@/lib/types";
+import type { Data, Meeting, MeetingType, Mode, Quorum } from "@/lib/types";
 import { PrayerTimes } from "../meeting/PrayerTimes";
 import { Button, LinkButton } from "../ui/Button";
 import { Choice, Field, Input, Select, TextBox, useOptions } from "../ui/Fields";
@@ -55,6 +56,8 @@ export function MeetingForm({ data, initial }: { data: Data; initial: Meeting })
   const dates = isNew && m.date && !errors.times ? repeatDates(m.date, every, times) : [m.date];
   const clashes = m.date && m.time ? dates.flatMap((date) => conflicts({ ...m, date }, data.meetings)) : [];
 
+  const hidden = !!m.time && dates.some((date) => date && hiddenClash({ ...m, date }, data.bookings));
+
   const save = () => {
     setTried(true);
     if (problems.length) return;
@@ -89,6 +92,10 @@ export function MeetingForm({ data, initial }: { data: Data; initial: Meeting })
           <p className="mb-1 text-sm font-semibold">{t("طريقة الحضور", "How people attend")}</p>
           <Choice<Mode> name={t("طريقة الحضور", "How people attend")} value={m.mode} onChange={(mode) => set({ mode })} labels={{ inPerson: { ...modeLabels.inPerson, tone: "indigo" }, online: { ...modeLabels.online, tone: "indigo" }, hybrid: { ...modeLabels.hybrid, tone: "indigo" } }} />
         </div>
+        <div className="mb-4">
+          <p className="mb-1 text-sm font-semibold">{t("النصاب المطلوب من الأعضاء", "Members needed for a quorum")}</p>
+          <Choice<Quorum> name={t("النصاب", "Quorum")} value={m.quorum} onChange={(quorum) => set({ quorum })} labels={quorumLabels} />
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           {onSite && <Field label={t("المكان", "Location")} error={show("building")}><TextBox value={m.building} onChange={(building) => set({ building })} /></Field>}
           {onSite && <Field label={t("القاعة", "Room")} error={show("room")}><TextBox value={m.room} onChange={(room) => set({ room })} /></Field>}
@@ -106,7 +113,14 @@ export function MeetingForm({ data, initial }: { data: Data; initial: Meeting })
             )}
           </div>
         )}
+        {isNew && (
+          <label className="mt-4 flex gap-3 rounded-xl border border-line p-4">
+            <input type="checkbox" className="mt-1 size-5 shrink-0 accent-brand" checked={m.isPrivate} onChange={(e) => set({ isPrivate: e.target.checked })} />
+            <span><b className="flex items-center gap-2"><Lock size={16} aria-hidden />{t("اجتماع سري", "Private meeting")}</b><span className="text-sm text-muted">{t("تراه أنت والمشاركون فقط، ولا يراه حتى مسؤول الموقع. يحتاج كل مشارك حساباً مربوطاً باسمه.", "Only you and the participants see it, not even site admins. Each participant needs an account linked to their name.")}</span></span>
+          </label>
+        )}
         <PrayerTimes meeting={m} />
+        {hidden && <p role="status" className="mt-4 rounded-xl bg-saffron-soft p-3 text-sm text-saffron-ink">{t("القاعة محجوزة في هذا الوقت لاجتماع سري.", "The room is taken at this time by a private meeting.")}</p>}
         {clashes.map((c) => (
           <p key={`${c.meeting.id}`} role="status" className="mt-4 rounded-lg bg-saffron-soft p-3 text-sm text-saffron-ink">
             <b>{t("تعارض مع", "Overlaps with")} {tv(c.meeting.title)}.</b>{" "}
@@ -116,7 +130,7 @@ export function MeetingForm({ data, initial }: { data: Data; initial: Meeting })
         ))}
       </Panel>
       <ParticipantsPicker people={data.people} value={m.participants} original={initial.participants} onChange={(participants) => set({ participants })} error={show("people")} />
-      <AgendaEditor draft={m} onChange={(agenda) => set({ agenda })} waiting={openTopics(data, initial.id || undefined)} showErrors={tried} />
+      <AgendaEditor draft={m} onChange={(agenda) => set({ agenda })} waiting={openTopics(data, initial.id || undefined).filter((x) => m.isPrivate || !x.meeting.isPrivate)} showErrors={tried} />
       <DocsEditor draft={m} onChange={(docs) => set({ docs })} showErrors={tried} />
       {tried && problems.length > 0 && (
         <div role="alert" className="rounded-lg bg-madder-soft p-4 text-madder">
