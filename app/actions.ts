@@ -1,20 +1,20 @@
 "use server";
 
-import { codeMissing, hasAccess, openWith } from "@/lib/access";
+import { listAccounts, myAccount } from "@/lib/account";
 import { fromMeeting, fromPerson, toData } from "@/lib/db-map";
 import { database } from "@/lib/supabase";
 import type { Data, Meeting, Person } from "@/lib/types";
 
-export type Problem = "setup" | "host" | "code" | "failed";
+export type Problem = "setup" | "signedOut" | "waiting" | "failed";
 type Result<T = null> = { ok: true; value: T } | { ok: false; problem: Problem };
 
-type Database = NonNullable<ReturnType<typeof database>>;
+type Database = NonNullable<Awaited<ReturnType<typeof database>>>;
 type Reply = PromiseLike<{ data: unknown; error: { message: string } | null }>;
 
+/** Runs as the signed-in person; the database refuses anyone who is not approved. */
 async function run(work: (db: Database) => Reply): Promise<Result<unknown>> {
-  const db = database();
-  if (!db || codeMissing()) return { ok: false, problem: process.env.NODE_ENV === "production" ? "host" : "setup" };
-  if (!(await hasAccess())) return { ok: false, problem: "code" };
+  const db = await database();
+  if (!db) return { ok: false, problem: "setup" };
   try {
     const { data, error } = await work(db);
     if (!error) return { ok: true, value: data };
@@ -26,12 +26,18 @@ async function run(work: (db: Database) => Reply): Promise<Result<unknown>> {
 }
 const done = (r: Result<unknown>): Result => (r.ok ? { ok: true, value: null } : r);
 
-export async function enterCode(code: string): Promise<boolean> {
-  return typeof code === "string" && openWith(code);
-}
-export async function loadData(): Promise<Result<Data>> {
-  const r = await run((db) => db.rpc("get_data"));
-  return r.ok ? { ok: true, value: toData(r.value) } : r;
+export async function loadData(): Promise<Result<{ data: Data; requests: number }>> {
+  const db = await database();
+  if (!db) return { ok: false, problem: "setup" };
+  const me = await myAccount();
+  if (!me) {
+    // The account may have been deleted from another device: clear what is left of its session here.
+    await db.auth.signOut({ scope: "local" });
+    return { ok: false, problem: "signedOut" };
+  }
+  if (!me.isApproved) return { ok: false, problem: "waiting" };
+  const [r, accounts] = await Promise.all([run((db) => db.rpc("get_data")), me.isAdmin ? listAccounts() : []]);
+  return r.ok ? { ok: true, value: { data: toData(r.value), requests: accounts.filter((a) => !a.isApproved).length } } : r;
 }
 export async function storeMeeting(meeting: Meeting): Promise<Result> {
   return done(await run((db) => db.rpc("save_meeting", { payload: fromMeeting(meeting) })));

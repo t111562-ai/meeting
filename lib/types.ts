@@ -115,3 +115,13 @@ export interface Data {
   meetings: Meeting[];
   people: Person[];
 }
+
+export interface Account {
+  id: string;
+  name: string;
+  department: string;
+  phone: string;
+  email: string;
+  isAdmin: boolean;
+  isApproved: boolean;
+}

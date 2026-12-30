@@ -5,6 +5,7 @@ import Link from "next/link";
 import { daysUntil, fmtRelative } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
 import { byDate, isOverdue, noticeState, openTopics, phase, thread } from "@/lib/meeting";
+import { useStatus } from "@/lib/store";
 import type { Data } from "@/lib/types";
 import { WithData } from "../layout/WithData";
 import { StartPanel } from "./StartPanel";
@@ -35,7 +36,9 @@ function useTasks(data: Data) {
 
 function Home({ data }: { data: Data }) {
   const { t, tv, lang } = useLang();
+  const { requests } = useStatus();
   const tasks = useTasks(data);
+  if (requests) tasks.unshift({ key: "accounts", href: "/profile", tone: "bg-palm", title: t(`حسابات بانتظار موافقتك: ${requests}`, `Accounts waiting for your approval: ${requests}`), note: t("حسابات الموقع", "Site accounts") });
   const open = data.meetings.filter((m) => !m.archivedAt).sort(byDate);
   const [next, ...later] = open.filter((m) => daysUntil(m.date) >= 0);
   const archived = data.meetings.filter((m) => m.archivedAt);

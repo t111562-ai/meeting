@@ -9,19 +9,12 @@ npm run dev
 
 Then open http://localhost:3000. All sample names are invented.
 
-## Database
+## Database and accounts
 
-Meetings are kept in Supabase. The tables are in `supabase/migrations`.
+Meetings and accounts are kept in Supabase. The tables and access rules are in `supabase/migrations`.
 
-1. Copy `.env.example` to `.env.local`.
-2. Add the project URL and its secret key. Never commit this file or share the key.
+1. Copy `.env.example` to `.env.local` and add the project URL and its publishable key.
+2. In Supabase, open Authentication > Sign In / Providers > Email and turn off "Confirm email".
+3. Create the first account. It becomes the admin, and approves every account after it.
 
-## Publishing
-
-There are no accounts. One shared code opens the site. Add these in the hosting settings, then deploy again:
-
-- `SUPABASE_URL`
-- `SUPABASE_SECRET_KEY`
-- `SITE_CODE`: 10 characters or more. Changing it signs every device out.
-
-The site stays closed until all three are set. With `npm run dev` the code is optional.
+When publishing, add the same two settings on the host, then deploy. No secret key is needed.

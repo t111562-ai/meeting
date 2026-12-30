@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, CalendarDays, ListChecks, LayoutDashboard } from "lucide-react";
+import { Archive, CalendarDays, CircleUser, ListChecks, LayoutDashboard } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -16,6 +16,7 @@ const links = [
   { href: "/meetings", icon: CalendarDays, ar: "الاجتماعات", en: "Meetings" },
   { href: "/follow-up", icon: ListChecks, ar: "المتابعة", en: "Follow-up" },
   { href: "/archive", icon: Archive, ar: "الأرشيف", en: "Archive" },
+  { href: "/profile", icon: CircleUser, ar: "حسابي", en: "Profile" },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -33,7 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="lg:hidden"><LangToggle /></div>
         </div>
         <WeaveTrim className="h-4 lg:h-7" />
-        <nav aria-label={t("القائمة الرئيسية", "Main menu")} className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 bg-madder-deep pb-[env(safe-area-inset-bottom)] lg:static lg:mt-6 lg:flex lg:flex-col lg:gap-1 lg:px-3">
+        {path !== "/login" && <nav aria-label={t("القائمة الرئيسية", "Main menu")} className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 bg-madder-deep pb-[env(safe-area-inset-bottom)] lg:static lg:mt-6 lg:flex lg:flex-col lg:gap-1 lg:px-3">
           {links.map(({ href, icon: Icon, ar, en }) => (
             <Link
               key={href} href={href} aria-current={isActive(href) ? "page" : undefined}
@@ -45,7 +46,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Icon size={20} aria-hidden />{t(ar, en)}
             </Link>
           ))}
-        </nav>
+        </nav>}
         <div className="mt-auto hidden p-4 lg:block"><LangToggle /></div>
       </aside>
       <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-16 lg:pt-10 print:max-w-none print:p-0">

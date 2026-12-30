@@ -9,10 +9,12 @@ import type { Data, Meeting, Person } from "./types";
 export interface Status {
   loadProblem: Problem | null;
   saveFailed: boolean;
+  /** Accounts waiting for this admin's approval. */
+  requests: number;
 }
 
 let state: Data | null = null;
-let status: Status = { loadProblem: null, saveFailed: false };
+let status: Status = { loadProblem: null, saveFailed: false, requests: 0 };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((fn) => fn());
 const setStatus = (patch: Partial<Status>) => {
@@ -28,7 +30,8 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 const unsaved = () => saving || waiting.people.size + waiting.meetings.size + waiting.removed.size > 0;
 
 export async function reload() {
-  if (loading || unsaved()) return;
+  // Nobody is signed in on this page, so there is nothing to load.
+  if (loading || unsaved() || window.location.pathname === "/login") return;
   loading = true;
   const before = edits;
   const result = await loadData().catch(() => ({ ok: false as const, problem: "failed" as const }));
@@ -36,9 +39,14 @@ export async function reload() {
   // Anything typed while loading is newer than what arrived.
   if (edits !== before) return;
   if (result.ok) {
-    state = result.value;
-    setStatus({ loadProblem: null });
-  } else if (!state) setStatus({ loadProblem: result.problem });
+    state = result.value.data;
+    setStatus({ loadProblem: null, requests: result.value.requests });
+  } else if (result.problem === "signedOut") window.location.assign("/login");
+  else {
+    // A blocked account must not keep seeing meetings.
+    if (result.problem === "waiting") state = null;
+    if (!state) setStatus({ loadProblem: result.problem });
+  }
 }
 
 async function saveNext(): Promise<boolean> {
@@ -100,7 +108,7 @@ function subscribe(fn: () => void) {
   };
 }
 
-const idle: Status = { loadProblem: null, saveFailed: false };
+const idle: Status = { loadProblem: null, saveFailed: false, requests: 0 };
 /** Null until the database answers. */
 export const useData = () => useSyncExternalStore<Data | null>(subscribe, () => state, () => null);
 export const useStatus = () => useSyncExternalStore(subscribe, () => status, () => idle);
