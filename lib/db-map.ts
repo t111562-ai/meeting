@@ -1,4 +1,4 @@
-import type { AgendaItem, Comment, Data, KeyDate, Meeting, Notice, Participant, Person, Proposal, Recommendation, Txt, Via, Vote } from "./types";
+import type { AgendaItem, Comment, Data, KeyDate, Meeting, News, Notice, Participant, Person, Proposal, Recommendation, Txt, UnsignRequest, Via, Vote } from "./types";
 
 /* Turns database rows into the site's meeting objects, and back. */
 
@@ -31,16 +31,18 @@ function toMeeting(r: Row, people: Map<string, Person>, topicHome: Map<string, s
     building: str(r.building), room: str(r.room), link: str(r.online_link), notes: str(r.notes), nextDate: str(r.next_meeting_date),
     chairSignature: (r.chair_signature as string) ?? null, secretarySignature: (r.secretary_signature as string) ?? null,
     chairSignedVia: (r.chair_signed_via as Via) ?? null, secretarySignedVia: (r.secretary_signed_via as Via) ?? null,
-    archivedAt: (r.archived_at as string) ?? null,
+    chairSignedAt: (r.chair_signed_at as string) ?? null, secretarySignedAt: (r.secretary_signed_at as string) ?? null,
+    reviewAt: (r.review_at as string) ?? null, archivedAt: (r.archived_at as string) ?? null,
     participants: rows(r.participants).map((p): Participant => ({
       id: str(p.person_id), name: str(p.name), title: str(p.job_title), dept: str(p.department), email: people.get(str(p.person_id))?.email ?? "",
       hasAccount: !!people.get(str(p.person_id))?.hasAccount,
-      role: p.role as Participant["role"], rsvp: p.reply as Participant["rsvp"],
+      role: p.role as Participant["role"], rsvp: p.reply as Participant["rsvp"], rsvpNote: str(p.reply_note),
       notices: p.notice_at
         ? [{ kind: p.notice_kind as Notice["kind"], channel: p.notice_channel as Notice["channel"], at: str(p.notice_at), rev: Number(p.notice_revision) }]
         : [],
       presence: (p.presence as Participant["presence"]) ?? null, arrivedAt: clock(p.arrived_at), signature: (p.signature as string) ?? null,
-      signedVia: (p.signed_via as Via) ?? null,
+      signedVia: (p.signed_via as Via) ?? null, signedAt: (p.signed_at as string) ?? null,
+      minutesState: (p.minutes_state as Participant["minutesState"]) ?? null, minutesSignature: (p.minutes_signature as string) ?? null, minutesAt: (p.minutes_at as string) ?? null,
     })),
     agenda: rows(r.agenda_items).map((a): AgendaItem => {
       const from = str(a.carried_from_id);
@@ -74,7 +76,13 @@ export function toData(raw: unknown): Data {
   const me = (source.me ?? {}) as Row;
   const topicHome = new Map(meetings.flatMap((m) => rows(m.agenda_items).map((a) => [str(a.id), str(m.id)] as const)));
   const bookings = rows(source.bookings).map((b) => ({ date: str(b.date), time: clock(b.time), duration: Number(b.duration), building: str(b.building), room: str(b.room) }));
-  return { people, bookings, meetings: meetings.map((m) => toMeeting(m, byId, topicHome)), me: { personId: str(me.person_id), isAdmin: !!me.is_admin } };
+  const notices = rows(source.notices).map((n): News => ({
+    id: Number(n.id), kind: n.kind as News["kind"], meetingId: str(n.meeting_id), title: str(n.title), actor: str(n.actor_name), detail: str(n.detail), at: str(n.at), isRead: !!n.is_read,
+  }));
+  const requests = rows(source.requests).map((q): UnsignRequest => ({
+    id: str(q.id), meetingId: str(q.meeting_id), title: str(q.title), ref: str(q.ref), personId: str(q.person_id), personName: str(q.person_name), reason: str(q.reason), askedBy: str(q.asked_name), at: str(q.asked_at),
+  }));
+  return { people, bookings, notices, requests, meetings: meetings.map((m) => toMeeting(m, byId, topicHome)), me: { personId: str(me.person_id), isAdmin: !!me.is_admin, canWrite: !!me.can_write } };
 }
 
 export function fromMeeting(m: Meeting) {
@@ -84,15 +92,16 @@ export function fromMeeting(m: Meeting) {
       duration_minutes: m.duration, quorum: m.quorum, mode: m.mode, building: m.mode === "online" ? orNull(m.building) : plain(m.building),
       room: m.mode === "online" ? orNull(m.room) : plain(m.room), online_link: m.mode === "inPerson" ? orNull(m.link) : m.link, notes: orNull(m.notes),
       next_meeting_date: m.nextDate || null, chair_signature: m.chairSignature, secretary_signature: m.secretarySignature,
-      chair_signed_via: m.chairSignedVia ?? null, secretary_signed_via: m.secretarySignedVia ?? null, archived_at: m.archivedAt,
+      chair_signed_via: m.chairSignedVia ?? null, secretary_signed_via: m.secretarySignedVia ?? null,
+      chair_signed_at: m.chairSignedAt ?? null, secretary_signed_at: m.secretarySignedAt ?? null, review_at: m.reviewAt ?? null, archived_at: m.archivedAt,
     },
     participants: m.participants.map((p) => {
       const last = p.notices.at(-1);
       return {
-        person_id: p.id, name: plain(p.name), job_title: orNull(p.title), department: orNull(p.dept), role: p.role, reply: p.rsvp,
+        person_id: p.id, name: plain(p.name), job_title: orNull(p.title), department: orNull(p.dept), role: p.role, reply: p.rsvp, reply_note: orNull(p.rsvpNote ?? null),
         notice_kind: last?.kind ?? null, notice_channel: last ? (last.channel === "calendar" ? "copy" : last.channel) : null,
         notice_at: last?.at ?? null, notice_revision: last?.rev ?? null, presence: p.presence, arrived_at: p.arrivedAt || null, signature: p.signature,
-        signed_via: p.signedVia ?? null,
+        signed_via: p.signedVia ?? null, signed_at: p.signedAt ?? null, minutes_state: p.minutesState ?? null, minutes_signature: p.minutesSignature ?? null, minutes_at: p.minutesAt ?? null,
       };
     }),
     agenda_items: m.agenda.map((a, i) => ({

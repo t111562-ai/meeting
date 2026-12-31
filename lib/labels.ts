@@ -1,5 +1,5 @@
 import type {
-  Ballot, Channel, CommentState, DateState, HistoryEntry, MeetingType, Mode, NoticeKind, Outcome, Presence, Priority, ProposalState, Quorum, RecStatus, Role, Rsvp, Via,
+  Ballot, Channel, CommentState, DateState, HistoryEntry, MeetingType, Mode, NoticeKind, Outcome, Presence, Priority, ProposalState, Quorum, RecStatus, Role, Rsvp, SiteRole, Via,
 } from "./types";
 
 export type Tone = "brand" | "madder" | "indigo" | "saffron" | "palm" | "stone";
@@ -16,6 +16,7 @@ export const rsvpLabels: Record<Rsvp, Label> = {
   pending: l("لم يرد", "No reply"),
   yes: l("سيحضر", "Attending", "palm"),
   no: l("معتذر", "Declined", "madder"),
+  postpone: l("يطلب التأجيل", "Asks to postpone", "saffron"),
 };
 export const presenceLabels: Record<Presence, Label> = {
   present: l("حاضر", "Present", "palm"),
@@ -68,6 +69,17 @@ export const commentLabels: Record<CommentState, Label> = {
   accepted: l("أُخذ بها", "Accepted", "palm"),
   declined: l("لم يؤخذ بها", "Not accepted"),
 };
+export const approvalLabels: Record<"approved" | "changes" | "waiting", Label> = {
+  approved: l("تم التوقيع", "Signed", "palm"),
+  changes: l("طلب تعديلاً", "Asked for changes", "saffron"),
+  waiting: l("لم يوقّع بعد", "Not signed yet"),
+};
+export const siteRoleLabels: Record<SiteRole, Label> = {
+  blocked: l("بدون صلاحية", "No access", "saffron"),
+  employee: l("موظف", "Employee", "palm"),
+  manager: l("مدير", "Manager", "indigo"),
+  admin: l("مسؤول الموقع", "Site admin", "brand"),
+};
 export const dateLabels: Record<DateState, Label> = {
   decided: l("تاريخ مقرر", "Decided", "palm"),
   pending: l("سيُقرر لاحقاً", "To be decided", "saffron"),
@@ -78,6 +90,7 @@ export const noticeLabels: Record<NoticeKind, Label> = {
   update: l("تعديل موعد", "Change notice", "madder"),
 };
 export const channelLabels: Record<Channel, Label> = {
+  site: l("إشعار داخل الموقع", "Notification on the site"),
   email: l("البريد", "Email"),
   whatsapp: l("واتساب", "WhatsApp"),
   copy: l("نسخ النص", "Copied text"),
@@ -103,6 +116,11 @@ export const actionLabels: Record<HistoryEntry["action"], Label> = {
   followup: l("حدّث المتابعة", "Updated the follow-up", "indigo"),
   hidden: l("جعل الاجتماع سرياً", "Made the meeting private", "madder"),
   shown: l("ألغى سرية الاجتماع", "Made the meeting open"),
+  review: l("أرسل المحضر للاعتماد", "Sent the minutes for approval", "indigo"),
+  changes: l("طلب تعديل المحضر", "Asked for changes to the minutes", "saffron"),
+  unsign_ask: l("طلب إزالة توقيع", "Asked to remove a signature", "saffron"),
+  unsign_no: l("رفض إزالة توقيع", "Refused to remove a signature"),
+  unsigned: l("وافق على إزالة توقيع", "Removed a signature", "madder"),
   voted: l("سجّل صوتاً", "Recorded a vote", "indigo"),
   comment: l("ملاحظة على المحضر", "Comment on the minutes", "saffron"),
   restored: l("استرجع من نسخة", "Restored from a copy", "saffron"),

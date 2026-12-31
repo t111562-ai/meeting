@@ -68,7 +68,7 @@ function FollowUp({ data, start }: { data: Data; start: View }) {
   }], lang);
   return (
     <>
-      <PageTitle title={t("المتابعة", "Follow-up")} note={t("ما تقرر في كل الاجتماعات المؤرشفة، في مكان واحد.", "What every archived meeting decided, in one place.")} action={<div className="flex flex-wrap gap-2">{recs.length > 0 && <FileButton icon={FileSpreadsheet} text={t("التوصيات Excel", "Recommendations in Excel")} make={exportRecs} />}<LinkButton variant="outline" href="/reports"><ChartColumn size={18} />{t("تقرير الفترة", "Period report")}</LinkButton></div>} />
+      <PageTitle title={t("المتابعة", "Follow-up")} note={data.me.canWrite ? t("ما تقرر في الاجتماعات المؤرشفة، في مكان واحد.", "What the archived meetings decided, in one place.") : t("ما تقرر في الاجتماعات التي اسمك فيها.", "What the meetings you are named in decided.")} action={<div className="flex flex-wrap gap-2">{recs.length > 0 && <FileButton icon={FileSpreadsheet} text={t("التوصيات Excel", "Recommendations in Excel")} make={exportRecs} />}{data.me.canWrite && <LinkButton variant="outline" href="/reports"><ChartColumn size={18} />{t("تقرير الفترة", "Period report")}</LinkButton>}</div>} />
       <div className="mb-5"><Choice name={t("عرض", "View")} value={view} onChange={setView} labels={views} /></div>
       {view === "recs" && meId && <label className="mb-4 flex min-h-11 w-fit items-center gap-2 font-semibold"><input type="checkbox" className="size-5 accent-brand" checked={mine} onChange={(e) => setMine(e.target.checked)} />{t("المسندة لي فقط", "Assigned to me only")}</label>}
       {view === "recs" && (recs.length ? (
@@ -92,7 +92,7 @@ function FollowUp({ data, start }: { data: Data; start: View }) {
           {topics.map(({ meeting, item }) => (
             <Row key={item.id} meeting={meeting} title={tv(item.title)} tone="bg-saffron">
               <p className="max-w-[70ch]">{tv(item.discussion)}</p>
-              <LinkButton variant="outline" className="justify-self-start" href={`/meetings/new?from=${meeting.id}`}>{t("تجهيز اجتماع لاستكماله", "Prepare a meeting for it")}</LinkButton>
+              {data.me.canWrite && <LinkButton variant="outline" className="justify-self-start" href={`/meetings/new?from=${meeting.id}`}>{t("تجهيز اجتماع لاستكماله", "Prepare a meeting for it")}</LinkButton>}
             </Row>
           ))}
         </ul>

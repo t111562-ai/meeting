@@ -9,7 +9,7 @@ import { person } from "@/lib/meeting";
 import { report } from "@/lib/report";
 import type { Data } from "@/lib/types";
 import { WithData } from "../layout/WithData";
-import { Button } from "../ui/Button";
+import { Button, LinkButton } from "../ui/Button";
 import { Field, Input } from "../ui/Fields";
 import { Logo } from "../ui/Logo";
 import { Totals } from "../ui/Totals";
@@ -73,4 +73,8 @@ function Report({ data }: { data: Data }) {
     </>
   );
 }
-export const ReportScreen = () => <WithData>{(data) => <Report data={data} />}</WithData>;
+function WritersOnly() {
+  const { t } = useLang();
+  return <Empty action={<LinkButton href="/follow-up">{t("المتابعة", "Follow-up")}</LinkButton>}>{t("التقرير للمدير ومسؤول الموقع فقط.", "The report is for managers and site admins only.")}</Empty>;
+}
+export const ReportScreen = () => <WithData>{(data) => (data.me.canWrite ? <Report data={data} /> : <WritersOnly />)}</WithData>;

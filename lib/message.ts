@@ -1,5 +1,5 @@
 import { endTime, fmtDate, fmtDuration, fmtTime } from "./format";
-import { pick } from "./i18n";
+import { pick } from "./pick";
 import { modeLabels } from "./labels";
 import { person } from "./meeting";
 import type { Lang, Meeting, NoticeKind } from "./types";

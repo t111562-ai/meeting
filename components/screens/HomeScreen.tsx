@@ -1,18 +1,20 @@
 "use client";
 
-import { Archive, ArrowLeft, ArrowRight, CalendarDays, CircleAlert, CircleCheck, FileText, ListChecks, MailQuestion, MessageSquare, PenLine, Plus, RotateCw, Send, UserCheck, Vote, type LucideIcon } from "lucide-react";
+import { Archive, ArrowLeft, ArrowRight, CalendarDays, CircleAlert, CircleCheck, FileCheck, FileText, ListChecks, MailQuestion, MessageSquare, PenLine, Plus, RotateCw, Send, UserCheck, Vote, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { daysUntil, fmtDate, fmtRelative, today } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
-import { attended, ballotItems, byDate, isOverdue, isVoter, noticeState, openTopics, phase, quorum, thread } from "@/lib/meeting";
+import { approvalOf, approvers, attended, ballotItems, byDate, isOverdue, isVoter, minutesSigned, noticeState, openTopics, phase, quorum, thread } from "@/lib/meeting";
 import { useStatus } from "@/lib/store";
 import type { Data } from "@/lib/types";
+import { NotLinked } from "../layout/NotLinked";
 import { WithData } from "../layout/WithData";
 import { StartPanel } from "./StartPanel";
 import { MeetingCard } from "../meeting/MeetingCard";
 import { MeetingFacts } from "../meeting/MeetingFacts";
 import { PrivateMark } from "../meeting/Privacy";
 import { PrayerTimes } from "../meeting/PrayerTimes";
+import { UnsignRequests } from "../meeting/Unsign";
 import { LinkButton } from "../ui/Button";
 import { Empty, PageTitle, Panel } from "../ui/Panel";
 import { AgendaBar } from "../ui/AgendaBar";
@@ -29,9 +31,10 @@ function useTasks(data: Data) {
     const note = tv(m.title);
     const left = daysUntil(m.date);
     const papers = m.docs.filter((d) => d.ownerId === meId && !d.ready).length;
+    if (m.reviewAt && approvers(m).some((p) => p.id === meId) && approvalOf(m, me).state === "waiting") tasks.push({ key: `${m.id}a`, href: `/meetings/${m.id}?tab=minutes`, icon: FileCheck, tone: "bg-gold-soft text-gold-ink", title: t("اعتمد المحضر أو اطلب تعديله", "Approve the minutes or ask for changes"), note });
     if (left >= 0 && me.rsvp === "pending") tasks.push({ key: `${m.id}r`, href: `/meetings/${m.id}`, icon: MailQuestion, tone: "bg-saffron-soft text-saffron-ink", title: t("أكّد حضورك أو اعتذر", "Say whether you will attend"), note });
     if (!me.signature && (attended(me) || (left === 0 && !me.presence))) tasks.push({ key: `${m.id}s`, href: `/meetings/${m.id}`, icon: PenLine, tone: "bg-madder-soft text-madder", title: t("وقّع حضورك", "Sign your attendance"), note });
-    const votes = isVoter(me) && attended(me) && quorum(m).met ? ballotItems(m).filter((d) => !d.votes?.some((v) => v.personId === meId)).length : 0;
+    const votes = !minutesSigned(m) && isVoter(me) && attended(me) && quorum(m).met ? ballotItems(m).filter((d) => !d.votes?.some((v) => v.personId === meId)).length : 0;
     if (votes) tasks.push({ key: `${m.id}v`, href: `/meetings/${m.id}`, icon: Vote, tone: "bg-indigo-soft text-indigo", title: t(`قرارات تنتظر صوتك: ${votes}`, `Decisions waiting for your vote: ${votes}`), note });
     if (left >= 0 && papers) tasks.push({ key: `${m.id}p`, href: `/meetings/${m.id}`, icon: FileText, tone: "bg-indigo-soft text-indigo", title: t(`مستندات مطلوبة منك: ${papers}`, `Documents you need to prepare: ${papers}`), note });
   }
@@ -41,8 +44,9 @@ function useTasks(data: Data) {
     const waiting = m.participants.filter((p) => noticeState(m, p) !== "sent").length;
     const papers = m.docs.filter((d) => d.required && !d.ready).length;
     const remarks = m.comments?.filter((c) => c.state === "open").length ?? 0;
-    if (remarks) tasks.push({ key: `${m.id}c`, href: `/meetings/${m.id}?tab=minutes`, icon: MessageSquare, tone: "bg-saffron-soft text-saffron-ink", title: t(`ملاحظات على المسودة تنتظر الرد: ${remarks}`, `Draft comments to answer: ${remarks}`), note });
-    if (phase(m) === "awaiting") tasks.push({ key: `${m.id}m`, href: `/meetings/${m.id}?tab=minutes`, icon: PenLine, tone: "bg-madder-soft text-madder", title: t("المحضر بانتظار الاعتماد", "Minutes need approval"), note });
+    if (remarks) tasks.push({ key: `${m.id}c`, href: `/meetings/${m.id}?tab=minutes`, icon: MessageSquare, tone: "bg-saffron-soft text-saffron-ink", title: t(`ملاحظات على المحضر تنتظر الرد: ${remarks}`, `Comments on the minutes to answer: ${remarks}`), note });
+    if (!m.reviewAt && phase(m) === "awaiting") tasks.push({ key: `${m.id}m`, href: `/meetings/${m.id}?tab=minutes`, icon: PenLine, tone: "bg-madder-soft text-madder", title: t("أكمل المحضر وأرسله للاعتماد", "Finish the minutes and send them for approval"), note });
+    if (m.chairSignature && m.secretarySignature) tasks.push({ key: `${m.id}k`, href: `/meetings/${m.id}?tab=minutes`, icon: Archive, tone: "bg-palm-soft text-palm", title: t("المحضر موقّع، بقيت الأرشفة", "Minutes are signed and ready to archive"), note });
     if (left >= 0 && waiting) tasks.push({ key: `${m.id}i`, href: `/meetings/${m.id}?tab=invite`, icon: Send, tone: "bg-saffron-soft text-saffron-ink", title: t(`مدعوون لم يصلهم آخر إشعار: ${waiting}`, `Invitees without the latest notice: ${waiting}`), note });
     if (left >= 0 && left <= 7 && papers) tasks.push({ key: `${m.id}d`, href: `/meetings/${m.id}?tab=prepare`, icon: FileText, tone: "bg-indigo-soft text-indigo", title: t(`مستندات إلزامية غير جاهزة: ${papers}`, `Required documents not ready: ${papers}`), note });
   }
@@ -69,7 +73,9 @@ function Home({ data }: { data: Data }) {
   ];
   return (
     <>
-      <PageTitle title={t("اجتماعاتك", "Your meetings")} note={fmtDate(today(), lang)} action={<LinkButton href="/meetings/new"><Plus size={18} />{t("اجتماع جديد", "New meeting")}</LinkButton>} />
+      <PageTitle title={t("اجتماعاتك", "Your meetings")} note={fmtDate(today(), lang)} action={data.me.canWrite && <LinkButton href="/meetings/new"><Plus size={18} />{t("اجتماع جديد", "New meeting")}</LinkButton>} />
+      <NotLinked me={data.me} />
+      {data.me.isAdmin && <UnsignRequests requests={data.requests} />}
       {!data.meetings.length && data.me.isAdmin && <StartPanel data={data} />}
       <div className="mb-6 grid gap-5 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
         {next ? (
@@ -87,7 +93,7 @@ function Home({ data }: { data: Data }) {
             <div className="mt-auto pt-6"><LinkButton variant="gold" href={`/meetings/${next.id}`}>{t("فتح الاجتماع", "Open meeting")}<Arrow size={18} /></LinkButton></div>
           </section>
         ) : (
-          <Empty action={<LinkButton href="/meetings/new">{t("إنشاء اجتماع", "Create a meeting")}</LinkButton>}>{t("لا توجد اجتماعات قادمة.", "No upcoming meetings.")}</Empty>
+          <Empty action={data.me.canWrite && <LinkButton href="/meetings/new">{t("إنشاء اجتماع", "Create a meeting")}</LinkButton>}>{t("لا توجد اجتماعات قادمة.", "No upcoming meetings.")}</Empty>
         )}
         <Panel title={t("يحتاج إجراء منك", "Needs your action")} note={tasks.length > 6 ? t(`أهم 6 من ${tasks.length}`, `First 6 of ${tasks.length}`) : undefined}>
           {!tasks.length && <p className="flex items-center gap-2 text-muted"><CircleCheck size={20} aria-hidden className="shrink-0 text-palm" />{t("لا شيء معلّق.", "Nothing is waiting.")}</p>}

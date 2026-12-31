@@ -28,7 +28,7 @@ export function SignedVia({ via }: { via?: Via | null }) {
 }
 
 /** onPaper is given only to organisers, who may record a signature from the printed sheet. */
-export function SignatureDialog({ name, onSave, onPaper, onClose }: { name: string; onSave: (value: string) => void; onPaper?: () => void; onClose: () => void }) {
+export function SignatureDialog({ name, onSave, onPaper, onClose, lockNote }: { name: string; onSave: (value: string) => void; onPaper?: () => void; onClose: () => void; lockNote?: boolean }) {
   const { t } = useLang();
   const [path, setPath] = useState("");
   const drawing = useRef(false);
@@ -38,7 +38,7 @@ export function SignatureDialog({ name, onSave, onPaper, onClose }: { name: stri
   };
   return (
     <Dialog title={t(`توقيع ${name}`, `Signature: ${name}`)} onClose={onClose}>
-      <p className="mb-3 text-muted">{t("وقّع داخل الإطار بالإصبع أو القلم أو الفأرة.", "Sign inside the frame with a finger, pen or mouse.")}</p>
+      <p className="mb-3 text-muted">{t("وقّع داخل الإطار بالإصبع أو القلم أو الفأرة.", "Sign inside the frame with a finger, pen or mouse.")}{lockNote && <b className="block text-ink">{t("بعد الحفظ لا يُحذف التوقيع إلا بموافقة مسؤول الموقع.", "Once saved, only a site admin can agree to remove it.")}</b>}</p>
       <svg
         viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("مساحة التوقيع", "Signature area")} data-testid="pad"
         className="w-full touch-none cursor-crosshair rounded-lg border-2 border-indigo bg-ground"

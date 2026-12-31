@@ -1,8 +1,8 @@
 import { AlignmentType, BorderStyle, Document, HeadingLevel, ImageRun, Packer, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, VerticalAlign, WidthType } from "docx";
 import { fmtDate, fmtDuration, fmtStamp, fmtTime, endTime } from "./format";
-import { pick } from "./i18n";
+import { pick } from "./pick";
 import { ballotLabels, dateLabels, outcomeLabels, presenceLabels, priorityLabels, proposalLabels, quorumLabels, recStatusLabels, roleLabels, viaLabels, type Label } from "./labels";
-import { isBlank, person, quorum, tally, unfinished } from "./meeting";
+import { approvers, isBlank, person, quorum, tally, unfinished } from "./meeting";
 import { place } from "./message";
 import type { Ballot, Lang, Meeting, Proposal, Recommendation, Txt, Via } from "./types";
 
@@ -26,11 +26,12 @@ export async function minutesDocument(m: Meeting, lang: Lang, pictures: Pictures
     border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: "C6A16D", space: 2 } }, children: [run(value, true, "33383D", 28)],
   });
   const who = (id: string) => { const p = person(m, id); return p ? tv(p.name) : t("غير محدد", "Not set"); };
-  const signed = async (value: string | null, via?: Via | null) => {
+  const signed = async (value: string | null, via?: Via | null, at?: string | null) => {
+    const time = value && at ? [line(run(fmtStamp(at, lang), false, "5A6168", 16))] : [];
     if (!value) return [line()];
-    if (value === "paper") return [line(run(word(viaLabels.paper)))];
+    if (value === "paper") return [line(run(word(viaLabels.paper))), ...time];
     const data = await pictures.signature(value);
-    return [line(...(data ? [new ImageRun({ type: "png", data, transformation: { width: 100, height: 40 } })] : [])), ...(via ? [line(run(word(viaLabels[via]), false, "5A6168", 16))] : [])];
+    return [line(...(data ? [new ImageRun({ type: "png", data, transformation: { width: 100, height: 40 } })] : [])), ...(via ? [line(run(word(viaLabels[via]), false, "5A6168", 16))] : []), ...time];
   };
   const cell = (children: Paragraph[], head = false) => new TableCell({
     children, verticalAlign: VerticalAlign.CENTER, margins: { top: 60, bottom: 60, left: 90, right: 90 }, ...(head ? { shading: { type: ShadingType.CLEAR, fill: "33383D", color: "auto" } } : {}),
@@ -45,13 +46,15 @@ export async function minutesDocument(m: Meeting, lang: Lang, pictures: Pictures
   const people = await Promise.all(m.participants.map(async (p, i) => row([
     cell([line(run(String(i + 1)))]), cell([line(run(tv(p.name), true))]), cell([line(run([tv(p.title), tv(p.dept)].filter(Boolean).join(comma)))]),
     cell([line(run(word(roleLabels[p.role])))]), cell([line(run([p.presence && word(presenceLabels[p.presence]), p.arrivedAt && fmtTime(p.arrivedAt, lang)].filter(Boolean).join(" ")))]),
-    cell(await signed(p.signature, p.signedVia)),
+    cell(await signed(p.signature, p.signedVia, p.signedAt)),
   ])));
   const heads = ["#", t("الاسم", "Name"), t("المسمى والإدارة", "Title and department"), t("الصفة", "Role"), t("الحضور", "Attendance"), t("التوقيع", "Signature")];
   const q = quorum(m);
   const continued = m.agenda.filter(unfinished);
   const chair = m.participants.find((p) => p.role === "chair");
   const secretary = m.participants.find((p) => p.role === "secretary");
+  const cells = await Promise.all(approvers(m).filter((p) => p.minutesSignature).map(async (p) => cell([fact(t("اعتماد عضو", "Approved by member"), tv(p.name)), ...await signed(p.minutesSignature ?? null, null, p.minutesAt)])));
+  const members = cells.flatMap((c, i) => (i % 2 ? [] : [row([c, cells[i + 1] ?? cell([line()])])]));
   const widths = [500, 2000, 2600, 1400, 1500, 1900];
 
   const children = [
@@ -82,9 +85,9 @@ export async function minutesDocument(m: Meeting, lang: Lang, pictures: Pictures
     new Table({
       visuallyRightToLeft: ar, width: { size: 100, type: WidthType.PERCENTAGE }, columnWidths: [4950, 4950],
       rows: [row([
-        cell([fact(t("رئيس الاجتماع", "Chair"), chair ? tv(chair.name) : ""), ...await signed(m.chairSignature, m.chairSignedVia)]),
-        cell([fact(t("مقرر الاجتماع", "Secretary"), secretary ? tv(secretary.name) : ""), ...await signed(m.secretarySignature, m.secretarySignedVia)]),
-      ])],
+        cell([fact(t("رئيس الاجتماع", "Chair"), chair ? tv(chair.name) : ""), ...await signed(m.chairSignature, m.chairSignedVia, m.chairSignedAt)]),
+        cell([fact(t("مقرر الاجتماع", "Secretary"), secretary ? tv(secretary.name) : ""), ...await signed(m.secretarySignature, m.secretarySignedVia, m.secretarySignedAt)]),
+      ]), ...members],
     }),
     ...(m.archivedAt ? [line(run(`${t("تاريخ الأرشفة", "Archived")}: ${fmtStamp(m.archivedAt, lang)}`, false, "5A6168"))] : []),
   ];

@@ -50,14 +50,14 @@ const active = {
   brand: "bg-brand text-white", madder: "bg-madder text-white", indigo: "bg-indigo text-white", saffron: "bg-saffron text-ink", palm: "bg-palm text-white", stone: "bg-stone text-white",
 };
 /** One choice out of a few, coloured by meaning. */
-export function Choice<T extends string>({ name, value, onChange, labels }: { name: string; value: T | null; onChange: (v: T) => void; labels: Record<T, Label> }) {
+export function Choice<T extends string>({ name, value, onChange, labels, disabled }: { name: string; value: T | null; onChange: (v: T) => void; labels: Record<T, Label>; disabled?: (v: T) => boolean }) {
   const { t } = useLang();
   return (
     <div role="group" aria-label={name} className="flex flex-wrap gap-1.5">
       {(Object.entries(labels) as [T, Label][]).map(([key, l]) => (
         <button
-          key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}
-          className={cx("min-h-10 rounded-xl border px-3 text-sm font-semibold transition-colors", value === key ? cx("border-transparent", active[l.tone]) : "border-field/70 bg-surface hover:bg-stone-soft")}
+          key={key} type="button" aria-pressed={value === key} disabled={value !== key && disabled?.(key)} onClick={() => { if (value !== key || !disabled?.(key)) onChange(key); }}
+          className={cx("min-h-10 rounded-xl border px-3 text-sm font-semibold transition-colors disabled:opacity-45", value === key ? cx("border-transparent", active[l.tone]) : "border-field/70 bg-surface hover:bg-stone-soft")}
         >
           {t(l.ar, l.en)}
         </button>

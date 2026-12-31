@@ -120,7 +120,7 @@ export function MeetingForm({ data, initial }: { data: Data; initial: Meeting })
           </label>
         )}
         <PrayerTimes meeting={m} />
-        {hidden && <p role="status" className="mt-4 rounded-xl bg-saffron-soft p-3 text-sm text-saffron-ink">{t("القاعة محجوزة في هذا الوقت لاجتماع سري.", "The room is taken at this time by a private meeting.")}</p>}
+        {hidden && <p role="status" className="mt-4 rounded-xl bg-saffron-soft p-3 text-sm text-saffron-ink">{t("القاعة محجوزة في هذا الوقت لاجتماع آخر.", "The room is taken at this time by another meeting.")}</p>}
         {clashes.map((c) => (
           <p key={`${c.meeting.id}`} role="status" className="mt-4 rounded-lg bg-saffron-soft p-3 text-sm text-saffron-ink">
             <b>{t("تعارض مع", "Overlaps with")} {tv(c.meeting.title)}.</b>{" "}

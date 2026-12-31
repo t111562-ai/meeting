@@ -7,7 +7,7 @@ import type { Account, LinkChoice } from "./types";
 type Row = Record<string, unknown>;
 export const toAccount = (r: Row, email: string): Account => ({
   id: String(r.id), photo: String(r.photo ?? ""), name: String(r.full_name), department: String(r.department), phone: String(r.phone), email,
-  isAdmin: !!r.is_admin, isApproved: !!r.is_approved, personId: String(r.person_id ?? ""),
+  isAdmin: !!r.is_admin, isManager: !!r.is_manager, isApproved: !!r.is_approved, personId: String(r.person_id ?? ""),
 });
 
 /** Every account, and the participants an account can be linked to. Admins only. */

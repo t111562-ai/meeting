@@ -1,9 +1,9 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { pick } from "./pick";
 import type { Lang, Txt } from "./types";
 
-export const pick = (value: Txt, lang: Lang) => (typeof value === "string" ? value : value[lang]);
 
 interface LangValue {
   lang: Lang;

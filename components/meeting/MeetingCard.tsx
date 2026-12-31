@@ -5,7 +5,7 @@ import Link from "next/link";
 import { fmtDay, fmtMonth, fmtRelative, fmtTime } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
 import { typeLabels } from "@/lib/labels";
-import { attended, phase, phaseLabels } from "@/lib/meeting";
+import { attended, phase, statusLabel } from "@/lib/meeting";
 import { place } from "@/lib/message";
 import type { Meeting } from "@/lib/types";
 import { AgendaBar } from "../ui/AgendaBar";
@@ -25,7 +25,7 @@ export function MeetingCard({ meeting: m }: { meeting: Meeting }) {
           <span className="block text-xs">{m.date.slice(0, 4)}</span>
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5"><Badge label={phaseLabels[now]} /><Badge label={typeLabels[m.type]} />{m.isPrivate && <PrivateMark />}</div>
+          <div className="flex flex-wrap items-center gap-1.5"><Badge label={statusLabel(m)} /><Badge label={typeLabels[m.type]} />{m.isPrivate && <PrivateMark />}</div>
           <h3 className="mt-1.5 font-display text-lg font-semibold leading-snug group-hover:text-gold-ink">{tv(m.title)}</h3>
           <div className="mt-2 grid gap-1">
             <p className={line}><Clock size={15} aria-hidden className="mt-1 shrink-0" />{fmtTime(m.time, lang)}{now !== "archived" && ` · ${fmtRelative(m.date, lang)}`}</p>

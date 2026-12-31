@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, Copy, Mail, MessageCircle } from "lucide-react";
+import { BellRing, CalendarPlus, Copy, Mail, MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { fmtStamp } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
@@ -34,6 +34,12 @@ export function InviteTab({ meeting: m }: { meeting: Meeting }) {
   const all = targets.length === m.participants.length;
 
   const log = (channel: Channel) => logNotice(m.id, targets.map((p) => p.id), kind, channel);
+  const onSite = targets.filter((p) => p.hasAccount);
+  const notify = () => {
+    logNotice(m.id, onSite.map((p) => p.id), kind, "site");
+    const missing = targets.length - onSite.length;
+    setStatus(t("وصل الإشعار داخل الموقع.", "The notification was sent on the site.") + (missing ? ` ${t(`بدون حساب: ${missing}. بلّغهم بالبريد أو واتساب.`, `Without an account: ${missing}. Tell them by email or WhatsApp.`)}` : ""));
+  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(`${noticeSubject(m, kind, msgLang)}\n\n${body}`);
@@ -81,6 +87,7 @@ export function InviteTab({ meeting: m }: { meeting: Meeting }) {
                   <Badge label={stateLabels[noticeState(m, p)]} />
                 </div>
                 <Choice name={t(`رد ${tv(p.name)}`, `Reply from ${tv(p.name)}`)} value={p.rsvp} labels={rsvpLabels} onChange={(rsvp) => setReply(m.id, p.id, rsvp)} />
+                {p.rsvpNote && <p dir="auto" className="break-words rounded-xl bg-ground p-3 text-sm">{tv(p.rsvpNote)}</p>}
                 {last && (
                   <p className="text-sm text-muted">
                     {t(noticeLabels[last.kind].ar, noticeLabels[last.kind].en)} · {t(channelLabels[last.channel].ar, channelLabels[last.channel].en)} · {fmtStamp(last.at, lang)}
@@ -91,7 +98,7 @@ export function InviteTab({ meeting: m }: { meeting: Meeting }) {
           })}
         </ul>
       </Panel>
-      <Panel title={t("نص الإشعار", "Notice")} note={t("يُكتب تلقائياً من بيانات الاجتماع.", "Written from the meeting details.")} className="lg:sticky lg:top-6">
+      <Panel title={t("نص الإشعار", "Notice")} note={t("من له حساب تصله الدعوة وتغيير الموعد داخل الموقع تلقائياً.", "People with an account get invitations and time changes on the site automatically.")} className="lg:sticky lg:top-6">
         <div className="grid gap-3">
           <Choice name={t("نوع الإشعار", "Notice type")} value={kind} onChange={setKind} labels={noticeLabels} />
           <Choice name={t("لغة الإشعار", "Notice language")} value={msgLang} onChange={setMsgLang} labels={langLabels} />
@@ -102,7 +109,8 @@ export function InviteTab({ meeting: m }: { meeting: Meeting }) {
         </div>
         <p className="mb-2 text-sm font-semibold">{t(`المستلمون المحددون: ${targets.length}`, `Recipients selected: ${targets.length}`)}</p>
         <div className="grid gap-2 sm:grid-cols-2">
-          <Button disabled={!targets.length} onClick={email}><Mail size={18} />{t("فتح في البريد", "Open in email")}</Button>
+          <Button className="sm:col-span-2" disabled={!onSite.length} onClick={notify}><BellRing size={18} aria-hidden />{t("إشعار داخل الموقع", "Notify on the site")}</Button>
+          <Button disabled={!targets.length} variant="outline" onClick={email}><Mail size={18} />{t("فتح في البريد", "Open in email")}</Button>
           <Button disabled={!targets.length} variant="outline" onClick={whatsapp}><MessageCircle size={18} />{t("فتح في واتساب", "Open in WhatsApp")}</Button>
           <Button disabled={!targets.length} variant="outline" onClick={async () => { if (await copy()) { log("copy"); setStatus(t("نُسخ النص، وسُجل الإشعار للمحددين.", "Text copied. The notice is logged for the people selected.")); } }}><Copy size={18} />{t("نسخ النص", "Copy text")}</Button>
           <Button variant="outline" onClick={() => { download(`${m.ref}.ics`, calendarFile(m, msgLang), "text/calendar"); setStatus(t("نُزّل ملف التقويم. أرفقه مع الدعوة ليصل المشاركين تذكير قبل يوم وقبل نصف ساعة.", "Calendar file downloaded. Attach it so people are reminded one day and 30 minutes before.")); }}><CalendarPlus size={18} />{t("ملف التقويم", "Calendar file")}</Button>

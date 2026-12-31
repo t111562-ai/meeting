@@ -1,6 +1,6 @@
 "use client";
 
-import { pick } from "./i18n";
+import { pick } from "./pick";
 import { byDate, nextRef } from "./meeting";
 import { addPerson, importMeeting, reload, saveNow } from "./store";
 import type { Content, Lang, Meeting, Person, Txt, Votable } from "./types";

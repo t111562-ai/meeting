@@ -3,10 +3,13 @@ export type Txt = string | { ar: string; en: string };
 export type Lang = "ar" | "en";
 
 export type Role = "chair" | "secretary" | "member" | "guest";
-export type Rsvp = "pending" | "yes" | "no";
+export type Rsvp = "pending" | "yes" | "no" | "postpone";
 export type Presence = "present" | "late" | "excused" | "absent";
 export type NoticeKind = "invite" | "reminder" | "update";
-export type Channel = "email" | "whatsapp" | "copy" | "calendar";
+/** "site" is a notification inside the site, for people with an account. */
+export type Channel = "site" | "email" | "whatsapp" | "copy" | "calendar";
+/** What an account may do on the site. */
+export type SiteRole = "blocked" | "employee" | "manager" | "admin";
 export type MeetingType = "board" | "committee" | "department" | "project";
 export type Mode = "inPerson" | "online" | "hybrid";
 export type Outcome = "done" | "continue" | "skipped";
@@ -42,12 +45,19 @@ export interface Notice {
 export interface Participant extends Person {
   role: Role;
   rsvp: Rsvp;
+  /** Why they declined, or when they would rather meet. */
+  rsvpNote?: Txt;
   notices: Notice[];
   presence: Presence | null;
   arrivedAt: string;
   /** SVG path data, "paper" when signed on the printed sheet, or null. */
   signature: string | null;
   signedVia?: Via | null;
+  signedAt?: string | null;
+  /** A member's answer on the minutes. The chair and secretary sign on the meeting itself. */
+  minutesState?: "approved" | "changes" | null;
+  minutesSignature?: string | null;
+  minutesAt?: string | null;
 }
 
 export interface AgendaItem {
@@ -151,6 +161,10 @@ export interface Meeting {
   secretarySignature: string | null;
   chairSignedVia?: Via | null;
   secretarySignedVia?: Via | null;
+  chairSignedAt?: string | null;
+  secretarySignedAt?: string | null;
+  /** When the minutes were sent for approval, or null while they are a draft. */
+  reviewAt?: string | null;
   archivedAt: string | null;
 }
 
@@ -163,8 +177,37 @@ export interface Content {
 export interface Me {
   personId: string;
   isAdmin: boolean;
+  /** Admins and managers create and write meetings. Everyone else reads, replies and approves. */
+  canWrite: boolean;
 }
-/** A room taken by a private meeting this person cannot see. */
+export type NewsKind =
+  | "invited" | "changed" | "cancelled" | "reminder" | "replied" | "review" | "approved" | "changes" | "comment" | "answered" | "archived" | "task" | "progress"
+  | "unsign_ask" | "unsign_yes" | "unsign_no" | "unsigned";
+/** A notification inside the site. */
+export interface News {
+  id: number;
+  kind: NewsKind;
+  /** Empty when the meeting was deleted or is not this person's to open. */
+  meetingId: string;
+  title: Txt;
+  actor: string;
+  detail: string;
+  at: string;
+  isRead: boolean;
+}
+/** Someone asks an admin to remove a signature. Without a person it is about every signature on the minutes. */
+export interface UnsignRequest {
+  id: string;
+  meetingId: string;
+  title: Txt;
+  ref: string;
+  personId: string;
+  personName: Txt;
+  reason: string;
+  askedBy: string;
+  at: string;
+}
+/** A room taken by a meeting this person cannot see. */
 export interface Booking {
   date: string;
   time: string;
@@ -174,6 +217,8 @@ export interface Booking {
 }
 export interface Data extends Content {
   bookings: Booking[];
+  notices: News[];
+  requests: UnsignRequest[];
   me: Me;
 }
 
@@ -186,6 +231,7 @@ export interface Account {
   phone: string;
   email: string;
   isAdmin: boolean;
+  isManager: boolean;
   isApproved: boolean;
   personId: string;
 }
@@ -203,7 +249,7 @@ export interface HistoryEntry {
   meeting_ref: string;
   at: string;
   actor_name: string;
-  action: "created" | "edited" | "notified" | "replied" | "attendance" | "signed" | "approved" | "archived" | "reopened" | "deleted" | "document" | "followup" | "restored" | "hidden" | "shown" | "voted" | "comment";
+  action: "created" | "edited" | "notified" | "replied" | "attendance" | "signed" | "approved" | "archived" | "reopened" | "deleted" | "document" | "followup" | "restored" | "hidden" | "shown" | "voted" | "comment" | "review" | "changes" | "unsign_ask" | "unsign_no" | "unsigned";
   sections: string[];
   detail: string | null;
 }

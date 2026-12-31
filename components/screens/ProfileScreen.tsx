@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { deleteMyAccount, saveProfile, type Outcome } from "@/app/account-actions";
 import { useLang } from "@/lib/i18n";
+import { siteRoleLabels } from "@/lib/labels";
 import { saveNow } from "@/lib/store";
 import type { Account, LinkChoice } from "@/lib/types";
-import { AccountsPanel } from "../account/AccountsPanel";
+import { AccountsPanel, roleOf } from "../account/AccountsPanel";
 import { DetailFields, detailsOk } from "../account/DetailFields";
 import { accountMessages } from "../account/messages";
 import { PasswordPanel } from "../account/PasswordPanel";
@@ -58,7 +59,7 @@ export function ProfileScreen({ me, accounts, people }: { me: Account; accounts:
     <>
       <header className="lattice on-dark mb-5 flex flex-wrap items-center gap-4 rounded-2xl bg-brand-deep p-5 shadow-card sm:p-8">
         <Avatar name={me.name} photo={me.photo} className="size-16 text-2xl" />
-        <div className="min-w-0 flex-1 basis-48"><h1 className="break-words font-display text-2xl font-bold sm:text-3xl"><bdi>{me.name}</bdi></h1><p className="text-muted">{me.department}{me.isAdmin && ` · ${t("مسؤول الموقع", "Site admin")}`}</p></div>
+        <div className="min-w-0 flex-1 basis-48"><h1 className="break-words font-display text-2xl font-bold sm:text-3xl"><bdi>{me.name}</bdi></h1><p className="text-muted">{me.department}{me.isApproved && ` · ${t(siteRoleLabels[roleOf(me)].ar, siteRoleLabels[roleOf(me)].en)}`}</p></div>
         <SignOutButton />
       </header>
       <div className="grid gap-5">

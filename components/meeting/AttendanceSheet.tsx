@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtTime } from "@/lib/format";
+import { fmtStamp, fmtTime } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
 import { presenceLabels, roleLabels } from "@/lib/labels";
 import type { Meeting } from "@/lib/types";
@@ -25,7 +25,7 @@ export function AttendanceSheet({ meeting: m }: { meeting: Meeting }) {
               <td className={cell}>{t(roleLabels[p.role].ar, roleLabels[p.role].en)}</td>
               <td className={cell}>{p.presence && t(presenceLabels[p.presence].ar, presenceLabels[p.presence].en)}</td>
               <td className={`${cell} whitespace-nowrap`}>{p.arrivedAt && fmtTime(p.arrivedAt, lang)}</td>
-              <td className={`${cell} w-32`}><SignatureMark value={p.signature} name={tv(p.name)} className="h-10 w-28" />{p.signature && <SignedVia via={p.signedVia} />}</td>
+              <td className={`${cell} w-32`}><SignatureMark value={p.signature} name={tv(p.name)} className="h-10 w-28" />{p.signature && <SignedVia via={p.signedVia} />}{p.signature && p.signedAt && <span className="block text-xs text-muted">{fmtStamp(p.signedAt, lang)}</span>}</td>
             </tr>
           ))}
         </tbody>

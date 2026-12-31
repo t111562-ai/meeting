@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { fmtDuration } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
-import { agendaMinutes, noticeState, person, thread } from "@/lib/meeting";
+import { agendaMinutes, hasSignatures, minutesSigned, noticeState, person, thread } from "@/lib/meeting";
 import { removeMeeting, setDocReady, useData } from "@/lib/store";
 import type { Meeting } from "@/lib/types";
 import { AgendaBar } from "../ui/AgendaBar";
@@ -25,8 +25,11 @@ import { roleLabels, rsvpLabels } from "@/lib/labels";
 export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
   const { t, tv, lang } = useLang();
   const router = useRouter();
-  const meId = useData()?.me.personId;
+  const me = useData()?.me;
+  const meId = me?.personId;
   const canManage = m.canManage;
+  const canEdit = canManage && !minutesSigned(m);
+  const signed = hasSignatures(m);
   const [asking, setAsking] = useState(false);
   const total = agendaMinutes(m);
   const checks = [
@@ -38,12 +41,12 @@ export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:items-start">
       <div className="grid gap-5">
-        <Panel title={t("تفاصيل الاجتماع", "Meeting details")} action={canManage && <LinkButton variant="outline" href={`/meetings/${m.id}/edit`}><Pencil size={16} />{t("تعديل", "Edit")}</LinkButton>}>
+        <Panel title={t("تفاصيل الاجتماع", "Meeting details")} action={canEdit && <LinkButton variant="outline" href={`/meetings/${m.id}/edit`}><Pencil size={16} />{t("تعديل", "Edit")}</LinkButton>}>
           <MeetingFacts meeting={m} />
           <PrayerTimes meeting={m} />
         </Panel>
         <Panel title={t("محاور الاجتماع", "Agenda")} note={t(`المجموع ${fmtDuration(total, lang)}`, `Total ${fmtDuration(total, lang)}`)}>
-          {m.agenda.length === 0 && <Empty action={canManage && <LinkButton variant="outline" href={`/meetings/${m.id}/edit`}>{t("إضافة محاور", "Add topics")}</LinkButton>}>{t("لم تُضف محاور بعد.", "No topics yet.")}</Empty>}
+          {m.agenda.length === 0 && <Empty action={canEdit && <LinkButton variant="outline" href={`/meetings/${m.id}/edit`}>{t("إضافة محاور", "Add topics")}</LinkButton>}>{t("لم تُضف محاور بعد.", "No topics yet.")}</Empty>}
           <AgendaBar agenda={m.agenda} className="mb-4 h-2.5" />
           <ol className="grid gap-2">
             {m.agenda.map((a, i) => {
@@ -76,7 +79,7 @@ export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
         </Panel>
       </div>
       <div className="grid gap-5">
-        <Panel title={t("جاهزية الاجتماع", "Readiness")} note={t(`${checks.filter((c) => c.ok).length} من ${checks.length}`, `${checks.filter((c) => c.ok).length} of ${checks.length}`)}>
+        {canManage && <Panel title={t("جاهزية الاجتماع", "Readiness")} note={t(`${checks.filter((c) => c.ok).length} من ${checks.length}`, `${checks.filter((c) => c.ok).length} of ${checks.length}`)}>
           <ul className="grid gap-3">
             {checks.map((c) => (
               <li key={c.text} className="flex gap-3">
@@ -85,7 +88,7 @@ export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
               </li>
             ))}
           </ul>
-        </Panel>
+        </Panel>}
         <Panel title={t("الأوراق والمستندات", "Papers and documents")}>
           {m.docs.length === 0 && <p className="text-muted">{t("لا توجد مستندات مطلوبة.", "No documents needed.")}</p>}
           <ul className="grid gap-3">
@@ -115,15 +118,17 @@ export function PrepareTab({ meeting: m }: { meeting: Meeting }) {
         </Panel>
         {canManage && <HistoryPanel meetingId={m.id} />}
         <div className="flex flex-wrap gap-2">
-          <LinkButton variant="outline" href={`/meetings/new?copy=${m.id}`}><Copy size={16} />{t("نسخ لاجتماع جديد", "Copy to a new meeting")}</LinkButton>
+          {me?.canWrite && <LinkButton variant="outline" href={`/meetings/new?copy=${m.id}`}><Copy size={16} />{t("نسخ لاجتماع جديد", "Copy to a new meeting")}</LinkButton>}
           {canManage && <PrivacyButton meeting={m} />}
-          {canManage && <Button variant="danger" onClick={() => setAsking(true)}><Trash2 size={16} />{t("حذف الاجتماع", "Delete meeting")}</Button>}
+          {canManage && (!signed || me?.isAdmin) && <Button variant="danger" onClick={() => setAsking(true)}><Trash2 size={16} />{t("حذف الاجتماع", "Delete meeting")}</Button>}
         </div>
       </div>
       {asking && (
         <Confirm
           title={t("حذف الاجتماع؟", "Delete this meeting?")} action={t("حذف نهائي", "Delete for good")} onClose={() => setAsking(false)}
-          body={t("سيُحذف الاجتماع ودعواته وحضوره ومحضره، ولا يمكن استرجاعه.", "The meeting, its invitations, attendance and minutes will be removed. This cannot be undone.")}
+          body={signed
+            ? t("في هذا الاجتماع تواقيع محفوظة. سيُحذف مع تواقيعه وحضوره ومحضره، ولا يمكن استرجاعه.", "This meeting holds saved signatures. It will be removed with its signatures, attendance and minutes. This cannot be undone.")
+            : t("سيُحذف الاجتماع ودعواته وحضوره ومحضره، ولا يمكن استرجاعه.", "The meeting, its invitations, attendance and minutes will be removed. This cannot be undone.")}
           onConfirm={() => { router.replace("/meetings"); removeMeeting(m.id); }}
         />
       )}

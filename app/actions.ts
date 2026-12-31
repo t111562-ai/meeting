@@ -9,7 +9,7 @@ import type { Ballot, Channel, Data, HistoryEntry, Meeting, NoticeKind, Person, 
 
 export type Problem =
   | "setup" | "signedOut" | "waiting" | "failed"
-  | "stale" | "locked" | "denied" | "ownSignature" | "ownVote" | "noQuorum" | "invalid" | "missing" | "incomplete";
+  | "stale" | "locked" | "signed" | "notSent" | "asked" | "denied" | "ownSignature" | "ownVote" | "noQuorum" | "invalid" | "missing" | "incomplete";
 export type Result<T = null> = { ok: true; value: T } | { ok: false; problem: Problem };
 
 type Database = NonNullable<Awaited<ReturnType<typeof database>>>;
@@ -17,6 +17,7 @@ type Reply = PromiseLike<{ data: unknown; error: { message: string; code?: strin
 
 const refusals: Record<string, Problem> = {
   stale: "stale", locked: "locked", not_allowed: "denied", own_signature: "ownSignature", own_vote: "ownVote", no_quorum: "noQuorum", invalid: "invalid", missing: "missing", incomplete: "incomplete",
+  signed: "signed", not_sent: "notSent", already_asked: "asked", not_admin: "denied",
 };
 
 async function run(work: (db: Database) => Reply): Promise<Result<unknown>> {
@@ -35,7 +36,7 @@ async function run(work: (db: Database) => Reply): Promise<Result<unknown>> {
   return { ok: false, problem: "failed" };
 }
 
-export async function loadData(): Promise<Result<{ data: Data; requests: number }>> {
+export async function loadData(): Promise<Result<{ data: Data; requests: number; account: string }>> {
   const db = await database();
   if (!db) return { ok: false, problem: "setup" };
   const me = await myAccount();
@@ -46,7 +47,7 @@ export async function loadData(): Promise<Result<{ data: Data; requests: number 
   }
   if (!me.isApproved) return { ok: false, problem: "waiting" };
   const [r, requests] = await Promise.all([run((d) => d.rpc("get_data")), me.isAdmin ? run((d) => d.rpc("count_requests")) : null]);
-  return r.ok ? { ok: true, value: { data: toData(r.value), requests: requests?.ok ? Number(requests.value) : 0 } } : r;
+  return r.ok ? { ok: true, value: { data: toData(r.value), requests: requests?.ok ? Number(requests.value) : 0, account: me.id } } : r;
 }
 
 async function removeFiles(paths: unknown) {
@@ -72,10 +73,16 @@ export async function storePerson(person: Person): Promise<Result<unknown>> {
 
 /** Small changes, named after the database function that checks them. */
 export type Change =
-  | { name: "set_reply"; args: { meeting: string; person: string; answer: Rsvp } }
+  | { name: "set_reply"; args: { meeting: string; person: string; answer: Rsvp; words: string } }
   | { name: "log_notice"; args: { meeting: string; persons: string[]; kind: NoticeKind; channel: Channel } }
   | { name: "set_attendance"; args: { meeting: string; person: string; state: Presence; arrived: string | null } }
   | { name: "sign_attendance"; args: { meeting: string; person: string; drawing: string } }
+  | { name: "send_for_approval"; args: { meeting: string; base: number } }
+  | { name: "approve_minutes"; args: { meeting: string; drawing: string; base: number } }
+  | { name: "ask_changes"; args: { item: string; meeting: string; topic: string | null; words: string; base: number } }
+  | { name: "ask_unsign"; args: { item: string; meeting: string; person: string | null; reason: string } }
+  | { name: "answer_unsign"; args: { item: string; accept: boolean } }
+  | { name: "read_notices"; args: { items: number[] | null } }
   | { name: "sign_minutes"; args: { meeting: string; as_role: "chair" | "secretary"; drawing: string; base: number } }
   | { name: "set_document_ready"; args: { document: string; ready: boolean } }
   | { name: "set_progress"; args: { recommendation: string; state: RecStatus } }
@@ -85,10 +92,10 @@ export type Change =
   | { name: "cast_vote"; args: { decision: string; person: string; answer: Ballot } }
   | { name: "add_comment"; args: { item: string; meeting: string; topic: string | null; words: string } }
   | { name: "answer_comment"; args: { item: string; verdict: "accepted" | "declined"; words: string } }
-  | { name: "remove_comment"; args: { item: string } }
-  | { name: "reopen_meeting"; args: { meeting: string; reason: string } };
+  | { name: "remove_comment"; args: { item: string } };
 const known = new Set<Change["name"]>([
-  "set_reply", "log_notice", "set_attendance", "sign_attendance", "sign_minutes", "set_document_ready", "set_progress", "settle_date", "archive_meeting", "delete_meeting", "reopen_meeting", "set_privacy",
+  "set_reply", "log_notice", "set_attendance", "sign_attendance", "sign_minutes", "set_document_ready", "set_progress", "settle_date", "archive_meeting", "delete_meeting", "set_privacy",
+  "send_for_approval", "approve_minutes", "ask_changes", "ask_unsign", "answer_unsign", "read_notices",
   "cast_vote", "add_comment", "answer_comment", "remove_comment",
 ]);
 

@@ -34,16 +34,23 @@ const finished = async () => {
   await d.call(chair, "sign_attendance", m.id, people.chair.id, ink);
   await d.call(chair, "sign_attendance", m.id, people.secretary.id, ink);
   await d.call(member, "sign_attendance", m.id, people.member.id, ink);
-  await d.call(chair, "sign_minutes", m.id, "chair", ink, m.version);
-  await d.call(chair, "sign_minutes", m.id, "secretary", ink, m.version);
+  await signBoth(m);
   return m;
 };
+/** Sends the minutes for approval, then the chair and the secretary sign. */
+const signBoth = async (m: Meeting) => {
+  await d.call(chair, "send_for_approval", m.id, m.version);
+  for (const role of ["chair", "secretary"]) await d.call(chair, "sign_minutes", m.id, role, ink, m.version);
+};
+const news = async (user: string, meetingId: string) => (await data(user)).notices.filter((n) => n.meetingId === meetingId).map((n) => n.kind);
 
 beforeAll(async () => {
   d = await openDatabase();
   admin = await d.signUp("admin");
   [chair, member, other, waiting] = [await d.signUp("chairman"), await d.signUp("memberman"), await d.signUp("otherman"), await d.signUp("waiting")];
-  for (const u of [chair, member, other]) await d.call(admin, "set_account", u, true, false);
+  // The chair and "other" are managers, the member is an employee.
+  for (const u of [chair, other]) await d.call(admin, "set_role", u, "manager");
+  await d.call(admin, "set_role", member, "employee");
   for (const p of Object.values(people)) await d.call(admin, "save_person", { id: p.id, name: p.name });
   await d.call(admin, "link_account", chair, people.chair.id, false);
   await d.call(admin, "link_account", member, people.member.id, false);
@@ -72,7 +79,7 @@ describe("accounts", () => {
   });
   it("links one account to one person", async () => {
     await expect(d.call(admin, "link_account", other, people.member.id, false)).rejects.toThrow("taken");
-    expect((await data(member)).me).toEqual({ personId: people.member.id, isAdmin: false });
+    expect((await data(member)).me).toEqual({ personId: people.member.id, isAdmin: false, canWrite: false });
   });
 });
 
@@ -86,7 +93,7 @@ describe("tables", () => {
 });
 
 describe("changing a meeting", () => {
-  it("is for the admin, creator, chair and secretary", async () => {
+  it("is for the admin, and for a manager who made, chairs or records it", async () => {
     const m = await created();
     expect(m.canManage).toBe(true);
     expect((await read(chair, m.id)).canManage).toBe(true);
@@ -98,6 +105,43 @@ describe("changing a meeting", () => {
     await save(chair, { ...m, title: "New title" });
     const own = await created(other);
     expect((await read(other, own.id)).canManage).toBe(true);
+    expect(await read(other, m.id)).toBeUndefined();
+  });
+  it("shows an employee only the meetings they are named in, and no list of people", async () => {
+    const m = await created();
+    const without = { ...draft(), participants: m.participants.filter((p) => p.id !== people.member.id), docs: [], recs: [] };
+    await save(admin, without);
+    const mine = await data(member);
+    expect(mine.meetings.every((x) => x.participants.some((p) => p.id === people.member.id))).toBe(true);
+    expect(mine.meetings.map((x) => x.id)).toContain(m.id);
+    expect(mine.people.map((p) => p.id)).toEqual([people.member.id]);
+    expect(await d.as(member, "select 1 from meetings where id = $1", [without.id])).toEqual([]);
+  });
+  it("is closed to an employee, even one who chairs, but the chair still signs", async () => {
+    await d.call(admin, "set_role", chair, "employee");
+    try {
+      await expect(save(chair, draft())).rejects.toThrow("not_allowed");
+      await expect(d.call(chair, "save_person", { id: id(), name: "x" })).rejects.toThrow("not_allowed");
+      let m = await created();
+      await save(admin, { ...m, agenda: m.agenda.map((a) => ({ ...a, outcome: "done" as const })) });
+      m = await read(chair, m.id);
+      expect(m.canManage).toBe(false);
+      await expect(save(chair, { ...m, title: "x" })).rejects.toThrow("not_allowed");
+      for (const p of Object.values(people)) await d.call(admin, "set_attendance", m.id, p.id, "present", "10:00");
+      await expect(d.call(chair, "send_for_approval", m.id, m.version)).rejects.toThrow("not_allowed");
+      await d.call(admin, "send_for_approval", m.id, m.version);
+      await expect(d.call(chair, "sign_minutes", m.id, "secretary", ink, m.version)).rejects.toThrow("not_allowed");
+      await d.call(chair, "sign_minutes", m.id, "chair", ink, m.version);
+      expect(await read(admin, m.id)).toMatchObject({ chairSignature: ink, chairSignedVia: "account", chairSignedAt: expect.any(String) });
+    } finally {
+      await d.call(admin, "set_role", chair, "manager");
+    }
+  });
+  it("lets only an admin choose roles", async () => {
+    await expect(d.call(other, "set_role", member, "manager")).rejects.toThrow("not_admin");
+    await expect(d.call(admin, "set_role", admin, "employee")).rejects.toThrow("own_account");
+    await expect(d.call(admin, "set_role", member, "king")).rejects.toThrow("invalid");
+    await expect(d.as(member, "update profiles set is_manager = true")).rejects.toThrow("permission denied");
   });
   it("refuses a save based on an old copy, and accepts the same save twice", async () => {
     const m = await created();
@@ -138,11 +182,17 @@ describe("replies and signatures", () => {
     const m = await created();
     await d.call(member, "set_reply", m.id, people.member.id, "no");
     await expect(d.call(member, "set_reply", m.id, people.chair.id, "no")).rejects.toThrow("not_allowed");
-    await expect(d.call(other, "set_reply", m.id, people.member.id, "yes")).rejects.toThrow("not_allowed");
+    await expect(d.call(other, "set_reply", m.id, people.member.id, "yes")).rejects.toThrow("missing");
+    await d.call(member, "set_reply", m.id, people.member.id, "postpone", " Next week ");
+    expect((await read(admin, m.id)).participants.find((p) => p.id === people.member.id)).toMatchObject({ rsvp: "postpone", rsvpNote: "Next week" });
+    await d.call(member, "set_reply", m.id, people.member.id, "yes", "ignored");
+    expect((await read(admin, m.id)).participants.find((p) => p.id === people.member.id)).toMatchObject({ rsvp: "yes", rsvpNote: "" });
+    await expect(d.call(member, "set_reply", m.id, people.member.id, "maybe")).rejects.toThrow("participants_reply_check");
   });
   it("lets nobody sign for a person who has an account", async () => {
     const m = await created();
-    for (const user of [admin, chair, other]) await expect(d.call(user, "sign_attendance", m.id, people.member.id, ink)).rejects.toThrow("own_signature");
+    for (const user of [admin, chair]) await expect(d.call(user, "sign_attendance", m.id, people.member.id, ink)).rejects.toThrow("own_signature");
+    await expect(d.call(other, "sign_attendance", m.id, people.member.id, ink)).rejects.toThrow("missing");
     await expect(d.call(admin, "sign_minutes", m.id, "chair", ink, m.version)).rejects.toThrow("own_signature");
     await d.call(member, "sign_attendance", m.id, people.member.id, ink);
     await d.call(chair, "sign_attendance", m.id, people.secretary.id, ink);
@@ -157,14 +207,171 @@ describe("replies and signatures", () => {
     await save(admin, { ...m, date: addDays(today(), 3) });
     await expect(d.call(member, "sign_attendance", m.id, people.member.id, ink)).rejects.toThrow("invalid");
   });
-  it("clears the approval when the text or attendance changes", async () => {
+});
+
+describe("approving the minutes", () => {
+  const sent = async () => {
+    let m = await created();
+    await save(admin, { ...m, agenda: m.agenda.map((a) => ({ ...a, outcome: "done" as const })) });
+    m = await read(admin, m.id);
+    for (const p of Object.values(people)) await d.call(admin, "set_attendance", m.id, p.id, "present", "10:00");
+    await d.call(admin, "send_for_approval", m.id, m.version);
+    return read(admin, m.id);
+  };
+  it("starts when the finished minutes are sent, and starts over when they change", async () => {
+    const m = await created();
+    await expect(d.call(chair, "send_for_approval", m.id, m.version)).rejects.toThrow("incomplete");
+    await expect(d.call(chair, "sign_minutes", m.id, "chair", ink, m.version)).rejects.toThrow("not_sent");
+    await expect(d.call(member, "approve_minutes", m.id, ink, m.version)).rejects.toThrow("not_allowed");
+    const s = await sent();
+    expect(s.reviewAt).toBeTruthy();
+    await save(admin, { ...s, notes: "changed" });
+    expect((await read(admin, s.id)).reviewAt).toBeNull();
+    await expect(d.call(chair, "sign_minutes", s.id, "chair", ink, s.version)).rejects.toThrow("stale");
+  });
+  it("is done by each member from their own account", async () => {
+    const m = await sent();
+    await expect(d.call(admin, "approve_minutes", m.id, ink, m.version)).rejects.toThrow("not_allowed");
+    await expect(d.call(chair, "approve_minutes", m.id, ink, m.version)).rejects.toThrow("not_allowed");
+    await expect(d.call(member, "approve_minutes", m.id, "paper", m.version)).rejects.toThrow("not_allowed");
+    await d.call(member, "approve_minutes", m.id, ink, m.version);
+    await d.call(member, "approve_minutes", m.id, ink, m.version);
+    expect((await read(admin, m.id)).participants.find((p) => p.id === people.member.id)).toMatchObject({ minutesState: "approved", minutesSignature: ink, minutesAt: expect.any(String) });
+    await expect(d.call(member, "ask_changes", id(), m.id, null, "Too late", m.version)).rejects.toThrow("signed");
+  });
+  it("can be answered with a request for changes, which blocks the archive until it is answered", async () => {
+    const m = await sent();
+    const item = id();
+    await expect(d.call(member, "ask_changes", item, m.id, null, " ", m.version)).rejects.toThrow("invalid");
+    await expect(d.call(other, "ask_changes", item, m.id, null, "x", m.version)).rejects.toThrow("missing");
+    await d.call(member, "ask_changes", item, m.id, m.agenda[0].id, "The date is wrong", m.version);
+    await d.call(member, "ask_changes", item, m.id, m.agenda[0].id, "The date is wrong", m.version);
+    const now = await read(admin, m.id);
+    expect(now.participants.find((p) => p.id === people.member.id)!.minutesState).toBe("changes");
+    expect(now.comments).toHaveLength(1);
+    await save(admin, { ...now, notes: "Fixed" });
+    const fixed = await read(admin, m.id);
+    expect(fixed.participants.find((p) => p.id === people.member.id)!.minutesState).toBeNull();
+    await expect(d.call(admin, "send_for_approval", m.id, fixed.version)).rejects.toThrow("incomplete");
+    await d.call(admin, "answer_comment", item, "accepted", "Done");
+    await d.call(admin, "send_for_approval", m.id, fixed.version);
+  });
+});
+
+describe("signatures are locked", () => {
+  it("against edits, attendance, votes, signing again and deleting", async () => {
     const m = await finished();
-    await d.call(chair, "set_attendance", m.id, people.member.id, "late", "10:00");
-    expect((await read(admin, m.id)).chairSignature).toBeNull();
-    await d.call(chair, "sign_minutes", m.id, "chair", ink, m.version);
-    await save(admin, { ...m, notes: "changed" });
-    expect((await read(admin, m.id)).chairSignature).toBeNull();
-    await expect(d.call(chair, "sign_minutes", m.id, "chair", ink, m.version)).rejects.toThrow("stale");
+    for (const user of [chair, admin]) {
+      await expect(save(user, { ...m, notes: "changed" })).rejects.toThrow("signed");
+      await expect(d.call(user, "set_attendance", m.id, people.member.id, "late", "10:00")).rejects.toThrow("signed");
+      await expect(d.call(user, "set_attendance", m.id, people.member.id, "absent", null)).rejects.toThrow("signed");
+    }
+    await expect(d.call(chair, "sign_minutes", m.id, "chair", `${ink} 50 50`, m.version)).rejects.toThrow("signed");
+    await expect(d.call(member, "sign_attendance", m.id, people.member.id, `${ink} 50 50`)).rejects.toThrow("signed");
+    await expect(d.call(chair, "delete_meeting", m.id)).rejects.toThrow("signed");
+    expect(await read(admin, m.id)).toMatchObject({ chairSignature: ink, secretarySignature: ink });
+  });
+  it("keep a signed person on the sheet, with the same name and date", async () => {
+    const m = await created();
+    await d.call(member, "sign_attendance", m.id, people.member.id, ink);
+    await expect(d.call(admin, "set_attendance", m.id, people.member.id, "absent", null)).rejects.toThrow("signed");
+    await d.call(chair, "set_attendance", m.id, people.member.id, "late", "10:10");
+    const now = await read(admin, m.id);
+    for (const change of [
+      { participants: now.participants.filter((p) => p.id !== people.member.id), docs: [], recs: [] }, { date: addDays(today(), 1) },
+      { participants: now.participants.map((p) => (p.id === people.member.id ? { ...p, name: "Someone else" } : p)) },
+    ]) await expect(save(chair, { ...now, ...change })).rejects.toThrow("signed");
+    await save(chair, { ...now, notes: "The minutes are still being written" });
+    expect((await read(admin, m.id)).participants.find((p) => p.id === people.member.id)!.signature).toBe(ink);
+  });
+  it("and are removed only once an admin agrees", async () => {
+    const m = await finished();
+    const [first, second] = [id(), id()];
+    await expect(d.call(chair, "ask_unsign", first, m.id, null, "x")).rejects.toThrow("invalid");
+    await expect(d.call(other, "ask_unsign", first, m.id, null, "A reason")).rejects.toThrow("missing");
+    await expect(d.call(member, "ask_unsign", first, m.id, null, "Not my signature")).rejects.toThrow("not_allowed");
+    await expect(d.call(member, "ask_unsign", first, m.id, people.chair.id, "Not my signature")).rejects.toThrow("not_allowed");
+    await d.call(chair, "ask_unsign", first, m.id, null, "Wrong date");
+    await expect(d.call(chair, "ask_unsign", id(), m.id, null, "Again")).rejects.toThrow("already_asked");
+    expect((await read(admin, m.id)).chairSignature).toBe(ink);
+    expect((await data(admin)).requests.find((r) => r.id === first)).toMatchObject({ meetingId: m.id, personId: "", reason: "Wrong date", askedBy: "chairman" });
+    expect((await data(other)).requests).toEqual([]);
+    for (const user of [chair, member]) await expect(d.call(user, "answer_unsign", first, true)).rejects.toThrow("not_admin");
+    await d.call(admin, "answer_unsign", first, false);
+    expect((await read(admin, m.id)).chairSignature).toBe(ink);
+    await d.call(chair, "ask_unsign", second, m.id, null, "Wrong date, really");
+    await d.call(admin, "answer_unsign", second, true);
+    await expect(d.call(admin, "answer_unsign", second, true)).rejects.toThrow("missing");
+    const open = await read(admin, m.id);
+    expect(open).toMatchObject({ chairSignature: null, secretarySignature: null, reviewAt: null });
+    expect(open.participants.every((p) => p.signature)).toBe(true);
+    await save(chair, { ...open, notes: "Corrected" });
+    expect(await news(chair, m.id)).toEqual(expect.arrayContaining(["unsign_yes", "unsign_no", "unsigned"]));
+    const log = ((await d.call(admin, "get_history", m.id)) as { action: string }[]).map((l) => l.action);
+    expect(log).toEqual(expect.arrayContaining(["unsign_ask", "unsign_no", "unsigned"]));
+  });
+  it("one attendance signature at a time, and at once for an admin", async () => {
+    const m = await created();
+    await d.call(member, "sign_attendance", m.id, people.member.id, ink);
+    const item = id();
+    await d.call(member, "ask_unsign", item, m.id, people.member.id, "I left early");
+    await d.call(admin, "answer_unsign", item, true);
+    expect((await read(admin, m.id)).participants.find((p) => p.id === people.member.id)).toMatchObject({ signature: null, presence: "present" });
+    await d.call(member, "sign_attendance", m.id, people.member.id, ink);
+    await d.call(admin, "ask_unsign", id(), m.id, people.member.id, "Signed by mistake");
+    expect((await read(admin, m.id)).participants.find((p) => p.id === people.member.id)!.signature).toBeNull();
+    await d.call(chair, "set_attendance", m.id, people.member.id, "absent", null);
+  });
+  it("tell the admin nothing but the number of a private meeting", async () => {
+    const m = { ...draft(), isPrivate: true };
+    await save(chair, m);
+    await d.call(member, "sign_attendance", m.id, people.member.id, ink);
+    await d.call(chair, "ask_unsign", id(), m.id, people.member.id, "Not here");
+    const request = (await data(admin)).requests.find((r) => r.meetingId === m.id)!;
+    expect(request.title).toBe("");
+    const notice = (await data(admin)).notices.find((n) => n.kind === "unsign_ask" && n.detail === "Not here")!;
+    expect([notice.meetingId, notice.title]).toEqual(["", request.ref]);
+    await d.call(admin, "answer_unsign", request.id, true);
+    expect((await read(chair, m.id)).participants.find((p) => p.id === people.member.id)!.signature).toBeNull();
+  });
+});
+
+describe("notifications", () => {
+  it("reach the people a change concerns, and not the one who made it", async () => {
+    const m = await created();
+    expect([await news(member, m.id), await news(admin, m.id), await news(other, m.id)]).toEqual([["invited"], [], []]);
+    expect((await read(admin, m.id)).participants.find((p) => p.id === people.member.id)!.notices).toMatchObject([{ kind: "invite", channel: "site" }]);
+    await save(admin, { ...m, room: "Other", rev: m.rev + 1 });
+    expect((await news(member, m.id))[0]).toBe("changed");
+    await d.call(member, "set_reply", m.id, people.member.id, "no", "Busy");
+    await d.call(member, "set_reply", m.id, people.member.id, "postpone", "Next week");
+    const replies = (await data(chair)).notices.filter((n) => n.meetingId === m.id && n.kind === "replied");
+    expect(replies).toMatchObject([{ detail: "postpone\nNext week", actor: "memberman", isRead: false }]);
+    await d.call(chair, "read_notices", [replies[0].id]);
+    expect((await data(chair)).notices.find((n) => n.id === replies[0].id)!.isRead).toBe(true);
+    await d.call(chair, "log_notice", m.id, [people.member.id], "reminder", "site");
+    expect((await news(member, m.id))[0]).toBe("reminder");
+    await d.call(member, "read_notices", null);
+    expect((await data(member)).notices.every((n) => n.isRead)).toBe(true);
+    await expect(d.as(member, "select * from notifications")).rejects.toThrow("permission denied");
+    await expect(d.as(admin, "select * from signature_requests")).rejects.toThrow("permission denied");
+  });
+  it("follow the minutes to the archive", async () => {
+    const m = await finished();
+    expect(await news(member, m.id)).toContain("review");
+    expect(await news(admin, m.id)).toContain("approved");
+    await d.call(chair, "archive_meeting", m.id);
+    expect(await news(member, m.id)).toEqual(expect.arrayContaining(["archived", "task"]));
+    await d.call(member, "set_progress", m.recs[0].id, "done");
+    expect((await data(chair)).notices[0]).toMatchObject({ kind: "progress", detail: "done\nDo it" });
+  });
+  it("say when a coming meeting is cancelled, and nothing more about one the person left", async () => {
+    const m = await created();
+    await save(admin, { ...m, participants: m.participants.filter((p) => p.id !== people.member.id), docs: [], recs: [] });
+    expect(await news(member, m.id)).toEqual([]);
+    const next = await created();
+    await d.call(admin, "delete_meeting", next.id);
+    expect((await data(member)).notices[0]).toMatchObject({ kind: "cancelled", detail: "Made up", meetingId: "" });
   });
 });
 
@@ -184,13 +391,17 @@ describe("the archive", () => {
     await expect(d.call(member, "set_reply", m.id, people.member.id, "no")).rejects.toThrow("locked");
     await expect(d.call(member, "set_document_ready", m.docs[0].id, true)).rejects.toThrow("not_allowed");
     await d.call(member, "set_progress", m.recs[0].id, "done");
-    await expect(d.call(other, "set_progress", m.recs[0].id, "open")).rejects.toThrow("not_allowed");
-    await expect(d.call(member, "reopen_meeting", m.id, "a reason")).rejects.toThrow("not_allowed");
-    await expect(d.call(chair, "reopen_meeting", m.id, " ")).rejects.toThrow("invalid");
-    await d.call(chair, "reopen_meeting", m.id, "Wrong date");
+    await expect(d.call(other, "set_progress", m.recs[0].id, "open")).rejects.toThrow("missing");
+    for (const user of [member, chair]) await expect(d.call(user, "reopen_meeting", m.id, "a reason")).rejects.toThrow("not_allowed");
+    await expect(d.call(admin, "reopen_meeting", m.id, " ")).rejects.toThrow("invalid");
+    await expect(d.call(admin, "ask_unsign", id(), m.id, people.member.id, "One signature")).rejects.toThrow("locked");
+    const ask = id();
+    await d.call(chair, "ask_unsign", ask, m.id, null, "Wrong date");
+    expect((await read(admin, m.id)).archivedAt).toBeTruthy();
+    await d.call(admin, "answer_unsign", ask, true);
     expect(await read(admin, m.id)).toMatchObject({ archivedAt: null, chairSignature: null });
     const log = (await d.call(chair, "get_history", m.id)) as { action: string; detail: string }[];
-    expect(log[0]).toMatchObject({ action: "reopened", detail: "Wrong date" });
+    expect(log[0]).toMatchObject({ action: "unsigned", detail: "Wrong date" });
     expect(log.map((l) => l.action)).toEqual(expect.arrayContaining(["created", "edited", "signed", "approved", "archived"]));
   });
   it("keeps the history of a deleted meeting", async () => {
@@ -241,11 +452,12 @@ describe("files", () => {
     await expect(d.call(other, "set_document_file", m.docs[0].id, path, "a.pdf", 10)).rejects.toThrow("not_allowed");
     await expect(d.call(member, "set_document_file", m.docs[0].id, `${m.id}/${m.docs[0].id}/${id()}.pdf`, "a.pdf", 10)).rejects.toThrow("invalid");
     await d.call(member, "set_document_file", m.docs[0].id, path, "تقرير.pdf", 10);
-    expect((await read(other, m.id)).docs[0]).toMatchObject({ ready: true, file: { name: "تقرير.pdf", size: 10 } });
+    expect((await read(chair, m.id)).docs[0]).toMatchObject({ ready: true, file: { name: "تقرير.pdf", size: 10 } });
     expect(await d.call(waiting, "get_document_file", m.docs[0].id)).toBeNull();
     // An attached file stays; once detached it can be cleaned up.
     await d.as(admin, "delete from storage.objects where name = $1", [path]);
-    expect(await d.as(other, "select name from storage.objects where name = $1", [path])).toHaveLength(1);
+    expect(await d.as(chair, "select name from storage.objects where name = $1", [path])).toHaveLength(1);
+    expect(await d.as(other, "select name from storage.objects where name = $1", [path])).toHaveLength(0);
     await save(admin, await read(admin, m.id));
     expect((await read(admin, m.id)).docs[0].file).not.toBeNull();
     expect(await d.call(member, "set_document_file", m.docs[0].id, null, null, null)).toBe(path);
@@ -295,10 +507,10 @@ describe("private meetings", () => {
     await expect(d.call(member, "set_privacy", m.id, false)).rejects.toThrow("not_allowed");
     await d.call(member, "set_reply", m.id, people.member.id, "yes");
   });
-  it("tell others only that the room is taken", async () => {
+  it("tell other writers only that the room is taken", async () => {
     await hidden(other);
     const seen = (await data(admin)).bookings;
-    expect(seen[0]).toEqual({ date: addDays(today(), 1), time: "10:00", duration: 60, building: "B", room: "R" });
+    expect(seen).toContainEqual({ date: addDays(today(), 1), time: "10:00", duration: 60, building: "B", room: "R" });
     expect((await data(member)).bookings).toEqual([]);
     expect((await data(waiting)).bookings).toEqual([]);
   });
@@ -321,12 +533,13 @@ describe("private meetings", () => {
   });
   it("can be opened and hidden again by those who run them, even when archived", async () => {
     const m = await finished();
+    await d.db.query("update meetings set created_by = $2 where id = $1", [m.id, chair]);
     await d.call(chair, "archive_meeting", m.id);
     await d.call(chair, "set_privacy", m.id, true);
-    expect(await read(other, m.id)).toBeUndefined();
+    expect(await read(admin, m.id)).toBeUndefined();
     expect((await read(member, m.id)).archivedAt).toBeTruthy();
     await d.call(chair, "set_privacy", m.id, false);
-    expect(await read(other, m.id)).toMatchObject({ isPrivate: false, chairSignature: ink });
+    expect(await read(admin, m.id)).toMatchObject({ isPrivate: false, chairSignature: ink });
   });
   it("stay private when a save says otherwise", async () => {
     const m = await hidden(other);
@@ -351,7 +564,7 @@ describe("quorum and votes", () => {
     await expect(d.call(member, "cast_vote", item, people.member.id, "for")).rejects.toThrow("no_quorum");
     await here(m, "chair");
     await d.call(member, "cast_vote", item, people.member.id, "for");
-    expect((await read(other, m.id)).recs[0].votes).toEqual([{ personId: people.member.id, choice: "for", via: "account" }]);
+    expect((await read(chair, m.id)).recs[0].votes).toEqual([{ personId: people.member.id, choice: "for", via: "account" }]);
     const plain = await created();
     await here(plain, "chair", "member");
     await expect(d.call(member, "cast_vote", plain.recs[0].id, people.member.id, "for")).rejects.toThrow("invalid");
@@ -369,19 +582,17 @@ describe("quorum and votes", () => {
     const { m, item } = await voting();
     await here(m, "chair", "member", "secretary");
     await expect(d.call(member, "cast_vote", item, people.chair.id, "for")).rejects.toThrow("not_allowed");
-    await expect(d.call(other, "cast_vote", item, people.member.id, "for")).rejects.toThrow("not_allowed");
+    await expect(d.call(other, "cast_vote", item, people.member.id, "for")).rejects.toThrow("missing");
     await d.call(chair, "cast_vote", item, people.member.id, "for");
     await d.call(member, "cast_vote", item, people.member.id, "against");
     await expect(d.call(chair, "cast_vote", item, people.member.id, "for")).rejects.toThrow("own_vote");
     await expect(d.as(member, "update votes set choice = 'for'")).rejects.toThrow("permission denied");
   });
-  it("clears the approval on a vote, and the vote on new words or absence", async () => {
+  it("are cleared by new words or absence", async () => {
     const { m, item } = await voting();
     await here(m, "chair", "member", "secretary");
-    await d.call(chair, "sign_minutes", m.id, "chair", ink, m.version);
     await d.call(member, "cast_vote", item, people.member.id, "for");
     await d.call(chair, "cast_vote", item, people.chair.id, "for");
-    expect((await read(admin, m.id)).chairSignature).toBeNull();
     await d.call(admin, "set_attendance", m.id, people.member.id, "absent", null);
     const now = await read(admin, m.id);
     expect(now.recs[0].votes).toHaveLength(1);
@@ -401,15 +612,16 @@ describe("quorum and votes", () => {
     await d.call(admin, "save_meeting", old, now.version);
     expect(await read(admin, m.id)).toMatchObject({ quorum: "none", recs: [{ voting: true }] });
   });
-  it("holds back the archive until every present member voted", async () => {
+  it("holds back the approval until every present member voted", async () => {
     let m = await finished();
-    await save(admin, { ...(await read(admin, m.id)), recs: m.recs.map((r) => ({ ...r, voting: true })) });
+    await d.call(admin, "ask_unsign", id(), m.id, null, "A vote is needed");
     m = await read(admin, m.id);
-    const sign = async () => { for (const r of ["chair", "secretary"]) await d.call(chair, "sign_minutes", m.id, r, ink, m.version); };
-    await sign();
-    await expect(d.call(chair, "archive_meeting", m.id)).rejects.toThrow("incomplete");
+    await save(admin, { ...m, recs: m.recs.map((r) => ({ ...r, voting: true })) });
+    m = await read(admin, m.id);
+    await expect(d.call(chair, "send_for_approval", m.id, m.version)).rejects.toThrow("incomplete");
     for (const p of Object.values(people)) await d.call(p.id === people.member.id ? member : chair, "cast_vote", m.recs[0].id, p.id, "for");
-    await sign();
+    await signBoth(m);
+    await expect(d.call(member, "cast_vote", m.recs[0].id, people.member.id, "against")).rejects.toThrow("signed");
     await d.call(chair, "archive_meeting", m.id);
     await expect(d.call(member, "cast_vote", m.recs[0].id, people.member.id, "against")).rejects.toThrow("locked");
   });
@@ -431,10 +643,9 @@ describe("comments on the draft", () => {
   it("come from participants and are answered by those who run the meeting", async () => {
     const m = await finished();
     const item = id();
-    await expect(d.call(other, "add_comment", id(), m.id, null, "x")).rejects.toThrow("not_allowed");
+    await expect(d.call(other, "add_comment", id(), m.id, null, "x")).rejects.toThrow("missing");
     await expect(d.call(member, "add_comment", id(), m.id, null, "  ")).rejects.toThrow("invalid");
     await d.call(member, "add_comment", item, m.id, m.agenda[0].id, "Please correct this");
-    expect((await read(other, m.id)).comments).toEqual([]);
     await expect(d.call(member, "answer_comment", item, "accepted", "")).rejects.toThrow("not_allowed");
     await expect(d.call(chair, "archive_meeting", m.id)).rejects.toThrow("incomplete");
     await d.call(chair, "answer_comment", item, "declined", "It is right");

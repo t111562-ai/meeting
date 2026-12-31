@@ -11,6 +11,7 @@
     "check": "next typegen && tsc --noEmit && eslint && vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.121.0",
     "docx": "^9.22.0",

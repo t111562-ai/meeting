@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { useLang } from "@/lib/i18n";
 import { Emblem } from "../ui/Logo";
 import { cx } from "../ui/cx";
+import { Assistant } from "../assistant/Assistant";
 import { LangToggle } from "./LangToggle";
 import { MyName, type Me } from "./MyName";
 import { SaveNotices } from "./SaveNotices";
@@ -53,6 +54,7 @@ export function AppShell({ me, children }: { me: Me | null; children: ReactNode 
         <SaveNotices />
         {children}
       </main>
+      {me && <Assistant />}
     </div>
   );
 }

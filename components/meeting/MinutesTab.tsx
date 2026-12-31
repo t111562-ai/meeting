@@ -1,36 +1,32 @@
 "use client";
 
-import { Archive, PenLine, Plus } from "lucide-react";
+import { Archive, Pencil, Plus, Send } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { addDays, today, uid } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
 import { dateLabels, outcomeLabels, priorityLabels, proposalLabels } from "@/lib/labels";
-import { closingGaps, thread, unfinished } from "@/lib/meeting";
-import { archiveMeeting, signMinutes, updateMeeting, useData } from "@/lib/store";
+import { closingGaps, draftGaps, minutesSigned, thread, unfinished } from "@/lib/meeting";
+import { archiveMeeting, sendForApproval, updateMeeting } from "@/lib/store";
 import type { Meeting } from "@/lib/types";
 import { EditorRow } from "../forms/EditorRow";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Choice, Field, Input, Select, TextBox } from "../ui/Fields";
 import { Empty, Panel } from "../ui/Panel";
+import { ApprovalList, MyApproval } from "./Approval";
 import { Comments } from "./Comments";
+import { MinutesDocument } from "./RecordView";
 import { VoteEditor } from "./Votes";
-import { SignatureDialog, SignatureMark, SignedVia } from "./Signature";
 
 type ListKey = "agenda" | "recs" | "proposals" | "dates";
 
-export function MinutesTab({ meeting: m }: { meeting: Meeting }) {
+function MinutesEditor({ meeting: m, onSent }: { meeting: Meeting; onSent: () => void }) {
   const { t, tv } = useLang();
-  const router = useRouter();
-  const [signing, setSigning] = useState<"chair" | "secretary" | null>(null);
-  const meId = useData()?.me.personId;
-  const gaps = closingGaps(m);
+  const gaps = draftGaps(m);
   const people = [{ value: "", text: t("اختر شخصاً", "Choose a person") }, ...m.participants.map((p) => ({ value: p.id, text: tv(p.name) }))];
-  const holder = (role: "chair" | "secretary") => m.participants.find((p) => p.role === role);
 
-  /** Signatures approve the text as signed, so the store clears them on every edit. */
   const save = (change: (x: Meeting) => Partial<Meeting>) => updateMeeting(m.id, change);
   const patch = <K extends ListKey>(key: K, id: string, p: Partial<Meeting[K][number]>) =>
     save((x) => ({ [key]: x[key].map((r) => (r.id === id ? { ...r, ...p } : r)) }));
@@ -40,8 +36,8 @@ export function MinutesTab({ meeting: m }: { meeting: Meeting }) {
   const continued = m.agenda.filter(unfinished);
 
   return (
-    <div className="grid gap-5">
-      <p className="text-sm text-muted">{t("يُحفظ ما تكتبه تلقائياً. أي تعديل بعد توقيع المحضر يلغي التوقيع.", "Your writing is saved as you go. Editing signed minutes clears the signatures.")}</p>
+    <div className="grid grid-cols-1 gap-5">
+      <p className="text-sm text-muted">{t("يُحفظ ما تكتبه تلقائياً. عند الانتهاء أرسل المحضر للاعتماد من آخر الصفحة. بعد أول توقيع يُقفل.", "Your writing is saved as you go. When you finish, send the minutes for approval at the end of this page. The first signature locks them.")}</p>
 
       <Panel title={t("الموضوعات التي نوقشت", "Topics discussed")} note={t("اختر نتيجة كل موضوع. ما يُستكمل يظهر تلقائياً في الاجتماع القادم.", "Set an outcome for each topic. Unfinished topics are offered to the next meeting.")} action={addButton(t("موضوع طارئ", "Extra topic"), () => add("agenda", { id: uid(), title: "", minutes: 10, presenterId: "", discussion: "", outcome: null }))}>
         {!m.agenda.length && <Empty>{t("لا توجد محاور. أضف ما نوقش في الاجتماع.", "There is no agenda. Add what was discussed.")}</Empty>}
@@ -118,44 +114,54 @@ export function MinutesTab({ meeting: m }: { meeting: Meeting }) {
 
       <Comments meeting={m} />
 
-      <Panel title={t("الاعتماد والأرشفة", "Approve and archive")}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(["chair", "secretary"] as const).map((role) => {
-            const who = holder(role);
-            const value = role === "chair" ? m.chairSignature : m.secretarySignature;
-            const elsewhere = who?.hasAccount && who.id !== meId;
-            return (
-              <div key={role} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-ground p-4">
-                <div><span className="text-sm text-muted">{role === "chair" ? t("رئيس الاجتماع", "Chair") : t("مقرر الاجتماع", "Secretary")}</span><b className="block">{who ? tv(who.name) : t("غير محدد", "Not set")}</b></div>
-                {value ? <div><SignatureMark value={value} name={who ? tv(who.name) : ""} /><SignedVia via={role === "chair" ? m.chairSignedVia : m.secretarySignedVia} /></div>
-                  : elsewhere ? <div><span className="block text-sm text-muted">{t("يوقّع من حسابه", "Signs from their account")}</span><Button variant="quiet" className="px-0" onClick={() => signMinutes(m.id, role, "paper")}>{t("وقّع ورقياً", "Signed on paper")}</Button></div>
-                    : <Button variant="outline" disabled={!who} onClick={() => setSigning(role)}><PenLine size={18} />{t("توقيع المحضر", "Sign minutes")}</Button>}
-              </div>
-            );
-          })}
-        </div>
-        {gaps.length > 0 && (
-          <div className="mt-4 rounded-xl bg-saffron-soft p-4 text-saffron-ink">
-            <b>{t("قبل الأرشفة:", "Before archiving:")}</b>
-            <ul className="mt-1 list-inside list-disc">
-              {gaps.map((g) => <li key={g.en}>{g.tab === "attendance" ? <Link className="underline" href={`/meetings/${m.id}?tab=attendance`}>{t(g.ar, g.en)}</Link> : t(g.ar, g.en)}</li>)}
-            </ul>
-          </div>
-        )}
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button disabled={gaps.length > 0} onClick={() => { archiveMeeting(m.id); router.replace(`/meetings/${m.id}`); }}>
-            <Archive size={18} />{t("اعتماد وأرشفة", "Approve and archive")}
-          </Button>
-          {!gaps.length && <Badge label={{ ar: "جاهز للأرشفة", en: "Ready to archive", tone: "palm" }} />}
-        </div>
+      <Panel title={t("إرسال المحضر للاعتماد", "Send the minutes for approval")} note={t("يصل إشعار للرئيس والمقرر والأعضاء الحاضرين ليوقّعوا أو يطلبوا تعديلاً.", "The chair, the secretary and the members present are notified to sign or ask for changes.")}>
+        <Gaps meeting={m} title={t("قبل الإرسال:", "Before sending:")} gaps={gaps} />
+        <Button disabled={gaps.length > 0 || !!m.reviewAt} onClick={() => { sendForApproval(m.id); onSent(); }}><Send size={18} aria-hidden />{t("إرسال للاعتماد", "Send for approval")}</Button>
       </Panel>
-
-      {signing && (
-        <SignatureDialog
-          name={tv(holder(signing)?.name ?? "")} onClose={() => setSigning(null)}
-          onSave={(v) => { signMinutes(m.id, signing, v); setSigning(null); }} onPaper={() => { signMinutes(m.id, signing, "paper"); setSigning(null); }}
-        />
-      )}
     </div>
   );
+}
+
+function Gaps({ meeting: m, title, gaps }: { meeting: Meeting; title: string; gaps: ReturnType<typeof draftGaps> }) {
+  const { t } = useLang();
+  if (!gaps.length) return null;
+  return (
+    <div className="mb-4 rounded-xl bg-saffron-soft p-4 text-saffron-ink">
+      <b>{title}</b>
+      <ul className="mt-1 list-inside list-disc">
+        {gaps.map((g) => <li key={g.en}>{g.tab === "attendance" ? <Link className="underline" href={`/meetings/${m.id}?tab=attendance`}>{t(g.ar, g.en)}</Link> : t(g.ar, g.en)}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+/** Minutes waiting for signatures are read, not written. Before the first signature they can go back to being a draft. */
+function MinutesInReview({ meeting: m, onEdit }: { meeting: Meeting; onEdit: () => void }) {
+  const { t } = useLang();
+  const router = useRouter();
+  const gaps = closingGaps(m);
+  return (
+    <div className="grid grid-cols-1 gap-5">
+      <MyApproval meeting={m} />
+      <ApprovalList meeting={m} />
+      <Comments meeting={m} />
+      <Panel title={t("الأرشفة", "Archive")}>
+        <Gaps meeting={m} title={t("قبل الأرشفة:", "Before archiving:")} gaps={gaps} />
+        <div className="flex flex-wrap items-center gap-3">
+          <Button disabled={gaps.length > 0} onClick={() => { archiveMeeting(m.id); router.replace(`/meetings/${m.id}`); }}><Archive size={18} aria-hidden />{t("اعتماد وأرشفة", "Approve and archive")}</Button>
+          {!gaps.length && <Badge label={{ ar: "جاهز للأرشفة", en: "Ready to archive", tone: "palm" }} />}
+          {!minutesSigned(m) && <Button variant="outline" onClick={onEdit}><Pencil size={16} aria-hidden />{t("تعديل المحضر", "Edit the minutes")}</Button>}
+        </div>
+        {!minutesSigned(m) && <p className="mt-3 text-sm text-muted">{t("أي تعديل يرجع المحضر مسودة، ثم ترسله للاعتماد من جديد.", "Any edit makes the minutes a draft again. You then send them for approval once more.")}</p>}
+      </Panel>
+      <MinutesDocument meeting={m} />
+    </div>
+  );
+}
+
+/** Managers write a draft here, then follow its approval. */
+export function MinutesTab({ meeting: m }: { meeting: Meeting }) {
+  const [editing, setEditing] = useState(false);
+  const review = minutesSigned(m) || (!!m.reviewAt && !editing);
+  return review ? <MinutesInReview meeting={m} onEdit={() => setEditing(true)} /> : <MinutesEditor meeting={m} onSent={() => setEditing(false)} />;
 }

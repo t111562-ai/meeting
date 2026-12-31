@@ -16,7 +16,7 @@ beforeEach(async () => {
   vi.stubGlobal("window", { location: { pathname: "/", assign: vi.fn() } });
   log = [];
   let version = 3;
-  actions.loadData.mockResolvedValue(ok({ data: { meetings: [base], people: [], me: { personId: "p", isAdmin: false } }, requests: 0 }));
+  actions.loadData.mockResolvedValue(ok({ data: { meetings: [base], people: [], notices: [], requests: [], bookings: [], me: { personId: "p", isAdmin: false, canWrite: true } }, requests: 0 }));
   actions.storeMeeting.mockImplementation(async (m: Meeting) => { log.push(`save ${m.title} v${m.version}`); return ok({ version: ++version, ref: "2026-001" }); });
   actions.applyChange.mockImplementation(async (c: { name: string; args: { base?: number } }) => { log.push(c.name + (c.args.base ? ` v${c.args.base}` : "")); return ok(); });
   store = await import("@/lib/store");
@@ -61,7 +61,7 @@ describe("saving", () => {
   });
   it("shows the other version on a conflict, and can put mine back", async () => {
     actions.storeMeeting.mockResolvedValueOnce(refuse("stale"));
-    actions.loadData.mockResolvedValue(ok({ data: { meetings: [{ ...base, title: "Theirs", version: 9 }], people: [], me: { personId: "p", isAdmin: false } }, requests: 0 }));
+    actions.loadData.mockResolvedValue(ok({ data: { meetings: [{ ...base, title: "Theirs", version: 9 }], people: [], notices: [], requests: [], bookings: [], me: { personId: "p", isAdmin: false, canWrite: true } }, requests: 0 }));
     store.updateMeeting("m", () => ({ title: "Mine" }));
     await store.saveNow();
     expect(title()).toBe("Theirs");

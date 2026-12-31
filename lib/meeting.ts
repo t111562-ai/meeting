@@ -1,6 +1,6 @@
 import { addDays, daysUntil, toISO, today } from "./format";
-import { pick } from "./i18n";
-import type { AgendaItem, Ballot, Booking, Data, Meeting, Participant, Person, Txt, Votable } from "./types";
+import { pick } from "./pick";
+import type { AgendaItem, Ballot, Booking, Data, Meeting, Participant, Person, Txt, Via, Votable } from "./types";
 import type { Label } from "./labels";
 
 /** One colour per agenda item, shared by the agenda bar and the agenda list. */
@@ -20,11 +20,26 @@ export const phaseLabels: Record<Phase, Label> = {
   archived: { ar: "مؤرشف", en: "Archived", tone: "palm" },
 };
 
+/** Minutes that were sent wait for signatures, not for writing. */
+export const statusLabel = (m: Meeting): Label => (m.reviewAt && !m.archivedAt ? { ar: "بانتظار الاعتماد", en: "Waiting for approval", tone: "brand" } : phaseLabels[phase(m)]);
+
 export const isBlank = (v: Txt) => !(typeof v === "string" ? v : v.ar + v.en).trim();
 export const agendaMinutes = (m: Pick<Meeting, "agenda">) => m.agenda.reduce((s, a) => s + a.minutes, 0);
 export const person = (m: Meeting, id: string) => m.participants.find((p) => p.id === id);
 export const byDate = (a: Meeting, b: Meeting) => (a.date + a.time).localeCompare(b.date + b.time);
 export const attended = (p: Participant) => p.presence === "present" || p.presence === "late";
+
+/** Those asked to approve the minutes: the chair, the secretary and every member who was there. */
+export const approvers = (m: Meeting) => m.participants.filter((p) => p.role === "chair" || p.role === "secretary" || (p.role === "member" && attended(p)));
+export function approvalOf(m: Meeting, p: Participant): { state: "approved" | "changes" | "waiting"; signature: string | null; via: Via | null; at: string | null } {
+  const signature = (p.role === "chair" ? m.chairSignature : p.role === "secretary" ? m.secretarySignature : p.minutesSignature) ?? null;
+  const via = (p.role === "chair" ? m.chairSignedVia : p.role === "secretary" ? m.secretarySignedVia : "account") ?? null;
+  const at = (p.role === "chair" ? m.chairSignedAt : p.role === "secretary" ? m.secretarySignedAt : p.minutesAt) ?? null;
+  return signature ? { state: "approved", signature, via, at } : { state: p.minutesState === "changes" ? "changes" : "waiting", signature: null, via: null, at: p.minutesState === "changes" ? p.minutesAt ?? null : null };
+}
+/** Signed minutes never change until an admin removes the signatures. */
+export const minutesSigned = (m: Meeting) => !!m.chairSignature || !!m.secretarySignature || m.participants.some((p) => p.minutesSignature);
+export const hasSignatures = (m: Meeting) => minutesSigned(m) || m.participants.some((p) => p.signature);
 
 /** Guests neither count towards the quorum nor vote. */
 export const isVoter = (p: Participant) => p.role !== "guest";
@@ -150,12 +165,12 @@ export function conflicts(m: Meeting, all: Meeting[]) {
   });
 }
 
-/** What still blocks archiving. */
-export function closingGaps(m: Meeting): { ar: string; en: string; tab: "attendance" | "minutes" }[] {
-  const gaps: { ar: string; en: string; tab: "attendance" | "minutes" }[] = [];
+interface Gap { ar: string; en: string; tab: "attendance" | "minutes" }
+/** What the minutes still need before they are sent for approval. */
+export function draftGaps(m: Meeting): Gap[] {
+  const gaps: Gap[] = [];
   if (daysUntil(m.date) > 0) gaps.push({ ar: "لم يحن موعد الاجتماع بعد", en: "The meeting has not taken place yet", tab: "minutes" });
   if (m.participants.some((p) => !p.presence)) gaps.push({ ar: "سجّل حالة حضور جميع المشاركين", en: "Record attendance for every participant", tab: "attendance" });
-  if (m.participants.some((p) => attended(p) && !p.signature)) gaps.push({ ar: "أكمل توقيعات الحاضرين", en: "Collect a signature from everyone present", tab: "attendance" });
   if (m.agenda.some((a) => !a.outcome)) gaps.push({ ar: "حدد نتيجة كل موضوع", en: "Set an outcome for every topic", tab: "minutes" });
   if (m.recs.some((r) => isBlank(r.text) || !r.ownerId || !r.due)) gaps.push({ ar: "أكمل نص كل توصية ومسؤولها وموعدها", en: "Give every recommendation a text, an owner and a due date", tab: "minutes" });
   if (m.proposals.some((p) => isBlank(p.text))) gaps.push({ ar: "اكتب نص كل مقترح أو احذفه", en: "Write each proposal or remove it", tab: "minutes" });
@@ -163,6 +178,12 @@ export function closingGaps(m: Meeting): { ar: string; en: string; tab: "attenda
   if (ballotItems(m).length && !quorum(m).met) gaps.push({ ar: "لم يكتمل النصاب، فلا يصح التصويت. ألغِ التصويت أو صحّح الحضور", en: "There is no quorum, so the votes do not count. Cancel them or correct the attendance", tab: "attendance" });
   else if (ballotItems(m).some((d) => tally(m, d).missing.length)) gaps.push({ ar: "أكمل أصوات الأعضاء الحاضرين", en: "Collect a vote from every member present", tab: "minutes" });
   if (m.comments?.some((c) => c.state === "open")) gaps.push({ ar: "رد على ملاحظات الأعضاء", en: "Answer the members' comments", tab: "minutes" });
+  return gaps;
+}
+/** What still blocks archiving. */
+export function closingGaps(m: Meeting): Gap[] {
+  const gaps = draftGaps(m);
+  if (m.participants.some((p) => attended(p) && !p.signature)) gaps.push({ ar: "أكمل توقيعات الحاضرين", en: "Collect a signature from everyone present", tab: "attendance" });
   if (!m.chairSignature || !m.secretarySignature) gaps.push({ ar: "اعتماد المحضر بتوقيع الرئيس والمقرر", en: "Chair and secretary must sign the minutes", tab: "minutes" });
   return gaps;
 }

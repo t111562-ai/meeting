@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { endTime, fmtDate, fmtDay, fmtMonthYear, fmtTime, fmtWeekday, monthDays, toISO, today } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
-import { byDate, phase, phaseLabels } from "@/lib/meeting";
+import { byDate, statusLabel } from "@/lib/meeting";
 import { place } from "@/lib/message";
 import type { Booking, Meeting } from "@/lib/types";
 import { Badge } from "../ui/Badge";
@@ -72,12 +72,12 @@ export function MonthView({ meetings, bookings }: { meetings: Meeting[]; booking
             <li key={m.id} className="grid gap-1 py-3 first:pt-0 last:pb-0">
               <Link href={`/meetings/${m.id}`} className="font-semibold text-link underline">{tv(m.title)}</Link>
               <p className="text-sm text-muted">{span(m.time, m.duration)} · {place(m, lang)}</p>
-              <p className="flex flex-wrap gap-1.5"><Badge label={phaseLabels[phase(m)]} />{m.isPrivate && <PrivateMark />}</p>
+              <p className="flex flex-wrap gap-1.5"><Badge label={statusLabel(m)} />{m.isPrivate && <PrivateMark />}</p>
             </li>
           ))}
           {hidden.map((b, i) => (
             <li key={i} className="grid gap-1 py-3 first:pt-0 last:pb-0">
-              <b className="flex items-center gap-2"><Lock size={16} aria-hidden />{t("قاعة محجوزة لاجتماع سري", "Room taken by a private meeting")}</b>
+              <b className="flex items-center gap-2"><Lock size={16} aria-hidden />{t("قاعة محجوزة لاجتماع آخر", "Room taken by another meeting")}</b>
               <p className="text-sm text-muted">{span(b.time, b.duration)} · {[b.building, b.room].join(t("، ", ", "))}</p>
             </li>
           ))}

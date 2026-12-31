@@ -1,17 +1,15 @@
 "use client";
 
-import { Copy, CopyPlus, Printer, RotateCcw } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Copy, CopyPlus, Printer } from "lucide-react";
+import type { ReactNode } from "react";
 import { fmtDate, fmtStamp } from "@/lib/format";
 import { useLang } from "@/lib/i18n";
 import { dateLabels, outcomeLabels, priorityLabels, proposalLabels, recStatusLabels } from "@/lib/labels";
-import { isBlank, person, thread, unfinished } from "@/lib/meeting";
-import { reopenMeeting } from "@/lib/store";
+import { approvalOf, approvers, isBlank, person, thread, unfinished } from "@/lib/meeting";
+import { useData } from "@/lib/store";
 import type { Meeting } from "@/lib/types";
 import { Badge } from "../ui/Badge";
 import { Button, LinkButton } from "../ui/Button";
-import { Dialog } from "../ui/Dialog";
-import { Field, TextBox } from "../ui/Fields";
 import { Logo } from "../ui/Logo";
 import { AgendaBar } from "../ui/AgendaBar";
 import { AttendanceSheet } from "./AttendanceSheet";
@@ -22,6 +20,7 @@ import { MeetingFacts } from "./MeetingFacts";
 import { PrivacyButton, PrivateMark } from "./Privacy";
 import { QuorumLine } from "./Quorum";
 import { SignatureMark, SignedVia } from "./Signature";
+import { UnsignButton } from "./Unsign";
 import { VoteResult } from "./Votes";
 import { WordButton } from "./WordButton";
 
@@ -34,6 +33,7 @@ export function MinutesDocument({ meeting: m }: { meeting: Meeting }) {
   const { t, tv, lang } = useLang();
   const who = (id: string) => { const p = person(m, id); return p ? tv(p.name) : t("غير محدد", "Not set"); };
   const continued = m.agenda.filter(unfinished);
+  const members = approvers(m).filter((p) => p.minutesSignature);
   return (
     <article className="rounded-2xl bg-surface p-4 shadow-card sm:p-8 print:rounded-none print:p-0">
         <AgendaBar agenda={m.agenda} className="mb-6 h-1.5" />
@@ -90,9 +90,14 @@ export function MinutesDocument({ meeting: m }: { meeting: Meeting }) {
             <div className="keep grid grid-cols-2 gap-6">
               {(["chair", "secretary"] as const).map((role) => {
                 const p = m.participants.find((x) => x.role === role);
-                return <div key={role}><p className="text-sm text-muted">{role === "chair" ? t("رئيس الاجتماع", "Chair") : t("مقرر الاجتماع", "Secretary")}</p><b>{p && tv(p.name)}</b><SignatureMark value={role === "chair" ? m.chairSignature : m.secretarySignature} name={p ? tv(p.name) : ""} className="mt-2 h-16 w-36" /><SignedVia via={role === "chair" ? m.chairSignedVia : m.secretarySignedVia} /></div>;
+                return <div key={role}><p className="text-sm text-muted">{role === "chair" ? t("رئيس الاجتماع", "Chair") : t("مقرر الاجتماع", "Secretary")}</p><b>{p && tv(p.name)}</b><SignatureMark value={role === "chair" ? m.chairSignature : m.secretarySignature} name={p ? tv(p.name) : ""} className="mt-2 h-16 w-36" /><SignedVia via={role === "chair" ? m.chairSignedVia : m.secretarySignedVia} />{p && approvalOf(m, p).at && <span className="block text-xs text-muted">{fmtStamp(approvalOf(m, p).at!, lang)}</span>}</div>;
               })}
             </div>
+            {members.length > 0 && (
+              <ul className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+                {members.map((p) => <li key={p.id} className="keep min-w-0"><p className="text-sm text-muted">{t("اعتماد عضو", "Approved by member")}</p><b className="break-words">{tv(p.name)}</b><SignatureMark value={p.minutesSignature ?? null} name={tv(p.name)} className="mt-1 h-10 w-24" />{p.minutesAt && <span className="block text-xs text-muted">{fmtStamp(p.minutesAt, lang)}</span>}</li>)}
+              </ul>
+            )}
             {m.archivedAt && <p className="mt-4 text-sm text-muted">{t("تاريخ الأرشفة", "Archived")}: {fmtStamp(m.archivedAt, lang)}</p>}
           </Part>
         </div>
@@ -100,36 +105,23 @@ export function MinutesDocument({ meeting: m }: { meeting: Meeting }) {
   );
 }
 
-/** The finished, signed record of one meeting. It is locked until someone who runs the meeting reopens it. */
+/** The finished, signed record of one meeting. It is locked until a site admin reopens it. */
 export function RecordView({ meeting: m }: { meeting: Meeting }) {
   const { t } = useLang();
-  const [asking, setAsking] = useState(false);
-  const [reason, setReason] = useState("");
+  const canWrite = !!useData()?.me.canWrite;
   return (
     <>
       <div className="no-print mb-5 flex flex-wrap gap-2">
-        <LinkButton href={`/meetings/new?from=${m.id}`}><CopyPlus size={18} />{t("تجهيز الاجتماع القادم", "Prepare the next meeting")}</LinkButton>
+        {canWrite && <LinkButton href={`/meetings/new?from=${m.id}`}><CopyPlus size={18} />{t("تجهيز الاجتماع القادم", "Prepare the next meeting")}</LinkButton>}
         <Button variant="outline" onClick={() => window.print()}><Printer size={18} />{t("طباعة أو حفظ PDF", "Print or save as PDF")}</Button>
         <WordButton meeting={m} />
-        <LinkButton variant="outline" href={`/meetings/new?copy=${m.id}`}><Copy size={18} />{t("نسخ لاجتماع جديد", "Copy to a new meeting")}</LinkButton>
+        {canWrite && <LinkButton variant="outline" href={`/meetings/new?copy=${m.id}`}><Copy size={18} />{t("نسخ لاجتماع جديد", "Copy to a new meeting")}</LinkButton>}
         {m.canManage && <PrivacyButton meeting={m} />}
-        {m.canManage && <Button variant="quiet" onClick={() => setAsking(true)}><RotateCcw size={18} />{t("إعادة فتح للتصحيح", "Reopen to correct")}</Button>}
+        {m.canManage && <UnsignButton meeting={m} />}
       </div>
       <MinutesDocument meeting={m} />
-      <Comments meeting={m} />
+      {!!m.comments?.length && <div className="mt-5"><Comments meeting={m} /></div>}
       {m.canManage && <HistoryPanel className="no-print mt-5" meetingId={m.id} />}
-      {asking && (
-        <Dialog title={t("إعادة فتح المحضر؟", "Reopen these minutes?")} onClose={() => setAsking(false)}>
-          <p className="mb-4 text-muted">{t("يخرج الاجتماع من الأرشيف حتى يوقّع الرئيس والمقرر المحضر من جديد. يُحفظ السبب في السجل.", "The meeting leaves the archive until the chair and secretary sign again. The reason is kept in the history.")}</p>
-          <form onSubmit={(e) => { e.preventDefault(); setAsking(false); void reopenMeeting(m.id, reason.trim()); }}>
-            <Field label={t("سبب إعادة الفتح", "Reason for reopening")}><TextBox rows={2} value={reason} onChange={setReason} /></Field>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button type="submit" disabled={reason.trim().length < 3 || reason.trim().length > 500}>{t("إعادة الفتح", "Reopen")}</Button>
-              <Button variant="outline" onClick={() => setAsking(false)}>{t("رجوع", "Go back")}</Button>
-            </div>
-          </form>
-        </Dialog>
-      )}
     </>
   );
 }

@@ -49,7 +49,7 @@ export function Comments({ meeting: m }: { meeting: Meeting }) {
   if (!canAdd && !list.length) return null;
   const send = () => { addComment(m.id, topicId, text.trim(), me ? tv(me.name) : t("أنت", "You")); setText(""); setTopicId(""); };
   return (
-    <Panel className="no-print mt-5" title={t("ملاحظات على المسودة", "Comments on the draft")} note={t("يراها المشاركون ومن يدير الاجتماع فقط، ولا تُطبع مع المحضر.", "Only participants and those who run the meeting see them. They are not printed with the minutes.")}>
+    <Panel className="no-print" title={t("ملاحظات على المحضر", "Comments on the minutes")} note={t("يراها المشاركون ومن يدير الاجتماع فقط، ولا تُطبع مع المحضر.", "Only participants and those who run the meeting see them. They are not printed with the minutes.")}>
       {list.length > 0 && <ul className="mb-5 divide-y divide-line">{list.map((c) => <Row key={c.id} meeting={m} comment={c} />)}</ul>}
       {canAdd && (
         <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send(); }}>

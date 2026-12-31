@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { myAccount } from "@/lib/account";
 import { cleanPhone, MAX_PHOTO, MIN_PASSWORD, validEmail, validPhone, validText } from "@/lib/account-rules";
 import { cookieOptions, database } from "@/lib/supabase";
+import type { SiteRole } from "@/lib/types";
 
 export type AccountProblem = "setup" | "invalid" | "wrong" | "taken" | "weak" | "confirm" | "busy" | "lastAdmin" | "noMail" | "expired" | "photo" | "failed";
 export type Outcome = AccountProblem | "ok";
@@ -145,9 +146,9 @@ export async function linkAccount(id: string, person: string): Promise<Outcome> 
   return error ? problem(error) : "ok";
 }
 
-export async function setAccount(id: string, approved: boolean, admin: boolean): Promise<Outcome> {
+export async function setRole(id: string, role: SiteRole): Promise<Outcome> {
   const db = await database();
   if (!db) return "failed";
-  const { error } = await db.rpc("set_account", { account: id, approved, admin });
+  const { error } = await db.rpc("set_role", { account: id, role });
   return error ? problem(error) : "ok";
 }
